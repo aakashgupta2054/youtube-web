@@ -10,9 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -43,47 +40,17 @@ class MediaPlaybackService : Service() {
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private lateinit var browserManager: BrowserSessionManager
   private lateinit var mediaSession: MediaSessionCompat
-  private lateinit var audioManager: AudioManager
   private lateinit var notificationManager: NotificationManager
 
   private var wakeLock: PowerManager.WakeLock? = null
-  private var audioFocusRequest: AudioFocusRequest? = null
-  private var hasAudioFocus = false
-  private var pausedByAudioFocusLoss = false
-
   private var lastArtworkUrl: String = ""
   private var cachedArtworkBitmap: Bitmap? = null
   private var artworkJob: Job? = null
   private var isForegroundActive = false
 
-  private val audioFocusListener =
-    AudioManager.OnAudioFocusChangeListener { focusChange ->
-      when (focusChange) {
-        AudioManager.AUDIOFOCUS_LOSS -> {
-          hasAudioFocus = false
-          pausedByAudioFocusLoss = false
-          browserManager.pause()
-        }
-        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-          if (browserManager.state.value.isPlaying) {
-            pausedByAudioFocusLoss = true
-            browserManager.pause()
-          }
-        }
-        AudioManager.AUDIOFOCUS_GAIN -> {
-          hasAudioFocus = true
-          if (pausedByAudioFocusLoss) {
-            pausedByAudioFocusLoss = false
-            browserManager.play()
-          }
-        }
-      }
-    }
-
   override fun onCreate() {
     super.onCreate()
     browserManager = BrowserSessionManager.getInstance(this)
-    audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
     notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     createNotificationChannel()
@@ -114,12 +81,10 @@ class MediaPlaybackService : Service() {
         setCallback(
           object : MediaSessionCompat.Callback() {
             override fun onPlay() {
-              requestAudioFocus()
               browserManager.play()
             }
 
             override fun onPause() {
-              pausedByAudioFocusLoss = false
               browserManager.pause()
             }
 
@@ -148,7 +113,7 @@ class MediaPlaybackService : Service() {
   private fun observeBrowserState() {
     serviceScope.launch {
       browserManager.state.collectLatest { state ->
-        updateAudioFocusAndWakeLock(state)
+        updateWakeLock(state.isPlaying)
         fetchArtworkIfNeeded(state.artworkUrl)
         updateMediaSessionState(state)
         postNotification(state)
@@ -167,19 +132,12 @@ class MediaPlaybackService : Service() {
         browserManager.previous()
       }
       ACTION_PLAY_PAUSE -> {
-        if (!browserManager.state.value.isPlaying) {
-          requestAudioFocus()
-        } else {
-          pausedByAudioFocusLoss = false
-        }
         browserManager.togglePlayPause()
       }
       ACTION_PLAY -> {
-        requestAudioFocus()
         browserManager.play()
       }
       ACTION_PAUSE -> {
-        pausedByAudioFocusLoss = false
         browserManager.pause()
       }
       ACTION_NEXT -> {
@@ -215,7 +173,6 @@ class MediaPlaybackService : Service() {
   }
 
   private fun postNotification(state: MediaPlaybackState) {
-    if (!state.backgroundPlayEnabled) return
     val notification = buildNotification(state)
     if (!isForegroundActive) {
       ensureForeground(state)
@@ -378,66 +335,21 @@ class MediaPlaybackService : Service() {
     }
   }
 
-  private fun updateAudioFocusAndWakeLock(state: MediaPlaybackState) {
-    if (state.isPlaying) {
-      if (!hasAudioFocus) {
-        requestAudioFocus()
-      }
-      acquireWakeLockIfNeeded(state.backgroundPlayEnabled)
+  private fun updateWakeLock(isPlaying: Boolean) {
+    if (isPlaying) {
+      acquireWakeLock()
     } else {
       releaseWakeLock()
     }
   }
 
-  @Suppress("DEPRECATION")
-  private fun requestAudioFocus() {
-    if (hasAudioFocus) return
-    val result =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val attrs =
-          AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-            .build()
-        val request =
-          AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(attrs)
-            .setAcceptsDelayedFocusGain(true)
-            .setOnAudioFocusChangeListener(audioFocusListener)
-            .build()
-        audioFocusRequest = request
-        audioManager.requestAudioFocus(request)
-      } else {
-        audioManager.requestAudioFocus(
-          audioFocusListener,
-          AudioManager.STREAM_MUSIC,
-          AudioManager.AUDIOFOCUS_GAIN,
-        )
-      }
-    hasAudioFocus = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-  }
-
-  @Suppress("DEPRECATION")
-  private fun abandonAudioFocus() {
-    hasAudioFocus = false
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-    } else {
-      audioManager.abandonAudioFocus(audioFocusListener)
-    }
-  }
-
-  private fun acquireWakeLockIfNeeded(backgroundEnabled: Boolean) {
-    if (!backgroundEnabled) {
-      releaseWakeLock()
-      return
-    }
+  private fun acquireWakeLock() {
     if (wakeLock?.isHeld == true) return
     val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
     wakeLock =
       pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TubeWave::MediaPlaybackWakeLock").apply {
         setReferenceCounted(false)
-        acquire(4 * 60 * 60 * 1000L)
+        acquire(6 * 60 * 60 * 1000L)
       }
   }
 
@@ -451,7 +363,6 @@ class MediaPlaybackService : Service() {
 
   private fun stopMediaService() {
     releaseWakeLock()
-    abandonAudioFocus()
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     isForegroundActive = false
     stopSelf()
@@ -459,7 +370,6 @@ class MediaPlaybackService : Service() {
 
   override fun onDestroy() {
     releaseWakeLock()
-    abandonAudioFocus()
     mediaSession.isActive = false
     mediaSession.release()
     serviceScope.cancel()

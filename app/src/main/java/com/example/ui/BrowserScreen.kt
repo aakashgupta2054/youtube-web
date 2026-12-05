@@ -180,7 +180,7 @@ fun BrowserScreen(
   val notificationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       hasNotificationPermission = granted
-      if (granted && state.backgroundPlayEnabled) {
+      if (granted) {
         browserManager.ensureServiceStarted()
       }
     }
@@ -218,7 +218,7 @@ fun BrowserScreen(
       showOptionsSheet -> showOptionsSheet = false
       urlFocused -> focusManager.clearFocus()
       state.canGoBack -> browserManager.goBack()
-      state.backgroundPlayEnabled && state.isPlaying -> activity?.moveTaskToBack(true)
+      state.isPlaying -> activity?.moveTaskToBack(true)
       else -> activity?.finish()
     }
   }
@@ -250,9 +250,6 @@ fun BrowserScreen(
         onHomeClick = {
           focusManager.clearFocus()
           browserManager.goHome()
-        },
-        onBackgroundToggle = {
-          browserManager.setBackgroundPlayEnabled(!state.backgroundPlayEnabled)
         },
         onOpenOptions = { showOptionsSheet = true },
       )
@@ -365,7 +362,6 @@ fun BrowserScreen(
       ) {
         BrowserOptionsSheetContent(
           state = state,
-          onToggleBackgroundPlay = { browserManager.setBackgroundPlayEnabled(it) },
           onToggleAdBlock = { browserManager.setAdBlockEnabled(it) },
           onToggleDesktopMode = { browserManager.setDesktopMode(it) },
           onToggleKeepScreenOn = { browserManager.setKeepScreenOn(it) },
@@ -424,7 +420,6 @@ private fun TopBrowserBar(
   onUrlFocusChange: (Boolean) -> Unit,
   onSubmitUrl: () -> Unit,
   onHomeClick: () -> Unit,
-  onBackgroundToggle: () -> Unit,
   onOpenOptions: () -> Unit,
 ) {
   Surface(
@@ -545,51 +540,6 @@ private fun TopBrowserBar(
           }
         }
 
-        // Background Play Pill Toggle
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color =
-            if (state.backgroundPlayEnabled) EmeraldContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh,
-          modifier =
-            Modifier
-              .height(44.dp)
-              .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(14.dp))
-              .border(
-                width = 1.dp,
-                color =
-                  if (state.backgroundPlayEnabled) EmeraldActive.copy(alpha = 0.55f)
-                  else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(14.dp),
-              )
-              .clickable(onClick = onBackgroundToggle)
-              .testTag("background_play_chip"),
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Headphones,
-              contentDescription = stringResource(R.string.cd_background_mode),
-              tint =
-                if (state.backgroundPlayEnabled) EmeraldActive
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(17.dp),
-            )
-            Text(
-              text = if (state.backgroundPlayEnabled) "BG" else "OFF",
-              style = MaterialTheme.typography.labelMedium,
-              color =
-                if (state.backgroundPlayEnabled) EmeraldActive
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-              fontWeight = FontWeight.Bold,
-            )
-          }
-        }
-
         // Options Menu Button
         IconButton(
           onClick = onOpenOptions,
@@ -702,9 +652,7 @@ private fun NowPlayingMiniStrip(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text =
-              if (state.backgroundPlayEnabled) "${state.artist} • Background ON"
-              else state.artist,
+            text = state.artist,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -1035,7 +983,6 @@ private fun BotCheckNoticeBanner(
 @Composable
 private fun BrowserOptionsSheetContent(
   state: MediaPlaybackState,
-  onToggleBackgroundPlay: (Boolean) -> Unit,
   onToggleAdBlock: (Boolean) -> Unit,
   onToggleDesktopMode: (Boolean) -> Unit,
   onToggleKeepScreenOn: (Boolean) -> Unit,
@@ -1063,15 +1010,6 @@ private fun BrowserOptionsSheetContent(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        OptionSwitchRow(
-          icon = Icons.Rounded.Headphones,
-          title = stringResource(R.string.background_playback),
-          subtitle = "Keep YouTube playing when minimized or locked",
-          checked = state.backgroundPlayEnabled,
-          onCheckedChange = onToggleBackgroundPlay,
-          testTag = "switch_background_play",
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
         OptionSwitchRow(
           icon = Icons.Rounded.Shield,
           title = stringResource(R.string.ad_block_title),

@@ -36,8 +36,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
-    if (browserManager.state.value.backgroundPlayEnabled) {
-      browserManager.ensureServiceStarted()
-    }
+    browserManager.ensureServiceStarted()
   }
 }

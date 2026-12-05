@@ -8,11 +8,10 @@ import android.webkit.WebView
 @SuppressLint("ViewConstructor")
 class BackgroundWebView(context: Context) : WebView(context) {
 
-  @Volatile var allowBackgroundPlayback: Boolean = true
   @Volatile var isDestroyed: Boolean = false
 
   override fun onWindowVisibilityChanged(visibility: Int) {
-    if (allowBackgroundPlayback && isAttachedToWindow && visibility != View.VISIBLE) {
+    if (isAttachedToWindow && visibility != View.VISIBLE) {
       super.onWindowVisibilityChanged(View.VISIBLE)
     } else {
       super.onWindowVisibilityChanged(visibility)
@@ -20,7 +19,7 @@ class BackgroundWebView(context: Context) : WebView(context) {
   }
 
   override fun onVisibilityChanged(changedView: View, visibility: Int) {
-    if (allowBackgroundPlayback && isAttachedToWindow && visibility != View.VISIBLE) {
+    if (isAttachedToWindow && visibility != View.VISIBLE) {
       super.onVisibilityChanged(changedView, View.VISIBLE)
     } else {
       super.onVisibilityChanged(changedView, visibility)

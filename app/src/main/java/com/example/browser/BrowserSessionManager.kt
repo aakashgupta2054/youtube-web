@@ -86,13 +86,11 @@ class BrowserSessionManager private constructor(context: Context) {
       preferences.settingsFlow.collect { settings ->
         _state.update {
           it.copy(
-            backgroundPlayEnabled = settings.backgroundPlayEnabled,
             desktopMode = settings.desktopMode,
             keepScreenOn = settings.keepScreenOn,
             adBlockEnabled = settings.adBlockEnabled,
           )
         }
-        applyBackgroundPlaySetting(settings.backgroundPlayEnabled)
         applyAdBlockSetting(settings.adBlockEnabled)
         applyDesktopModeSetting(settings.desktopMode)
       }
@@ -103,7 +101,6 @@ class BrowserSessionManager private constructor(context: Context) {
   @Suppress("DEPRECATION")
   private fun createWebView(forceSoftwareLayer: Boolean = false): BackgroundWebView {
     val wv = BackgroundWebView(contextWrapper)
-    wv.allowBackgroundPlayback = _state.value.backgroundPlayEnabled
     if (forceSoftwareLayer || isEmulatorEnvironment()) {
       wv.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
@@ -147,7 +144,6 @@ class BrowserSessionManager private constructor(context: Context) {
       WebViewCompat.addDocumentStartJavaScript(
         wv,
         YouTubeBridgeScript.buildInitScript(
-          backgroundEnabled = _state.value.backgroundPlayEnabled,
           adBlockEnabled = _state.value.adBlockEnabled,
         ),
         setOf("*"),
@@ -368,13 +364,11 @@ class BrowserSessionManager private constructor(context: Context) {
 
   private fun injectBridgeScript(view: WebView) {
     if ((view as? BackgroundWebView)?.isDestroyed == true) return
-    val bgEnabled = _state.value.backgroundPlayEnabled
     val adBlockEnabled = _state.value.adBlockEnabled
-    val script = YouTubeBridgeScript.buildInitScript(bgEnabled, adBlockEnabled)
+    val script = YouTubeBridgeScript.buildInitScript(adBlockEnabled)
     view.evaluateJavascript(script, null)
     view.evaluateJavascript(
-      "window.__tubeWaveSetBgEnabled && window.__tubeWaveSetBgEnabled($bgEnabled);" +
-        "window.__tubeWaveSetAdBlockEnabled && window.__tubeWaveSetAdBlockEnabled($adBlockEnabled);",
+      "window.__tubeWaveSetAdBlockEnabled && window.__tubeWaveSetAdBlockEnabled($adBlockEnabled);",
       null,
     )
   }
@@ -395,9 +389,7 @@ class BrowserSessionManager private constructor(context: Context) {
       hasLoadedInitialUrl = true
       wv.loadUrl(MediaPlaybackState.DEFAULT_HOME_URL)
     }
-    if (_state.value.backgroundPlayEnabled) {
-      ensureServiceStarted()
-    }
+    ensureServiceStarted()
   }
 
   fun detachFromHost(container: FrameLayout) {
@@ -564,33 +556,6 @@ class BrowserSessionManager private constructor(context: Context) {
     }
   }
 
-  fun setBackgroundPlayEnabled(enabled: Boolean) {
-    scope.launch { preferences.setBackgroundPlayEnabled(enabled) }
-    applyBackgroundPlaySetting(enabled)
-    if (enabled) {
-      ensureServiceStarted()
-    } else {
-      val stopIntent =
-        Intent(appContext, MediaPlaybackService::class.java).apply {
-          action = MediaPlaybackService.ACTION_STOP
-        }
-      appContext.startService(stopIntent)
-    }
-  }
-
-  private fun applyBackgroundPlaySetting(enabled: Boolean) {
-    mainHandler.post {
-      val wv = currentWebView ?: return@post
-      if (!wv.isDestroyed) {
-        wv.allowBackgroundPlayback = enabled
-        wv.evaluateJavascript(
-          "window.__tubeWaveSetBgEnabled && window.__tubeWaveSetBgEnabled($enabled);",
-          null,
-        )
-      }
-    }
-  }
-
   fun setAdBlockEnabled(enabled: Boolean) {
     scope.launch { preferences.setAdBlockEnabled(enabled) }
     applyAdBlockSetting(enabled)
@@ -674,6 +639,7 @@ class BrowserSessionManager private constructor(context: Context) {
         val wv = currentWebView
         val currentState = _state.value
         val wasPlaying = currentState.isPlaying
+        val authoritativeUrl = wv?.takeIf { !it.isDestroyed }?.url?.takeIf { it.isNotBlank() }
         _state.update {
           it.copy(
             isPlaying = isPlaying,
@@ -683,12 +649,12 @@ class BrowserSessionManager private constructor(context: Context) {
             artworkUrl = artworkUrl ?: it.artworkUrl,
             currentPositionMs = positionMs.coerceAtLeast(0L),
             durationMs = durationMs.coerceAtLeast(0L),
-            currentUrl = url?.takeIf { u -> u.isNotBlank() } ?: it.currentUrl,
+            currentUrl = authoritativeUrl ?: url?.takeIf { u -> u.isNotBlank() } ?: it.currentUrl,
             canGoBack = wv?.takeIf { !it.isDestroyed }?.canGoBack() ?: false,
             canGoForward = wv?.takeIf { !it.isDestroyed }?.canGoForward() ?: false,
           )
         }
-        if (isPlaying && !wasPlaying && _state.value.backgroundPlayEnabled) {
+        if (isPlaying && !wasPlaying) {
           ensureServiceStarted()
         }
       }
@@ -732,8 +698,10 @@ class BrowserSessionManager private constructor(context: Context) {
         hardware.contains("ranchu") ||
         hardware.contains("goldfish") ||
         hardware.contains("cutf") ||
+        hardware.contains("vsoc") ||
         product.contains("sdk") ||
         product.contains("emulator") ||
+        product.contains("cuttlefish") ||
         model.contains("emulator") ||
         model.contains("android sdk")
     }

@@ -15,7 +15,6 @@ data class MediaPlaybackState(
   val canGoBack: Boolean = false,
   val canGoForward: Boolean = false,
   val isFullscreen: Boolean = false,
-  val backgroundPlayEnabled: Boolean = true,
   val desktopMode: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
