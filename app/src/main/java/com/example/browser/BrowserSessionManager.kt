@@ -86,13 +86,11 @@ class BrowserSessionManager private constructor(context: Context) {
       preferences.settingsFlow.collect { settings ->
         _state.update {
           it.copy(
-            desktopMode = settings.desktopMode,
             keepScreenOn = settings.keepScreenOn,
             adBlockEnabled = settings.adBlockEnabled,
           )
         }
         applyAdBlockSetting(settings.adBlockEnabled)
-        applyDesktopModeSetting(settings.desktopMode)
       }
     }
   }
@@ -133,7 +131,7 @@ class BrowserSessionManager private constructor(context: Context) {
       setSupportZoom(true)
       allowContentAccess = true
       mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-      userAgentString = if (_state.value.desktopMode) DESKTOP_USER_AGENT else mobileChromeUserAgent
+      userAgentString = mobileChromeUserAgent
     }
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
@@ -579,36 +577,6 @@ class BrowserSessionManager private constructor(context: Context) {
     }
   }
 
-  fun setDesktopMode(enabled: Boolean) {
-    scope.launch { preferences.setDesktopMode(enabled) }
-    applyDesktopModeSetting(enabled, reloadAfter = true)
-  }
-
-  private fun applyDesktopModeSetting(enabled: Boolean, reloadAfter: Boolean = false) {
-    mainHandler.post {
-      val wv = currentWebView ?: return@post
-      if (wv.isDestroyed) return@post
-      val targetUa = if (enabled) DESKTOP_USER_AGENT else mobileChromeUserAgent
-      if (targetUa.isNotBlank() && wv.settings.userAgentString != targetUa) {
-        wv.settings.userAgentString = targetUa
-        wv.settings.useWideViewPort = true
-        wv.settings.loadWithOverviewMode = true
-        if (reloadAfter && hasLoadedInitialUrl) {
-          val current = wv.url ?: MediaPlaybackState.DEFAULT_HOME_URL
-          val adjusted =
-            if (enabled && current.contains("://m.youtube.com")) {
-              current.replace("://m.youtube.com", "://www.youtube.com")
-            } else if (!enabled && current.contains("://www.youtube.com")) {
-              current.replace("://www.youtube.com", "://m.youtube.com")
-            } else {
-              current
-            }
-          wv.loadUrl(adjusted)
-        }
-      }
-    }
-  }
-
   fun setKeepScreenOn(enabled: Boolean) {
     scope.launch { preferences.setKeepScreenOn(enabled) }
   }
@@ -685,21 +653,23 @@ class BrowserSessionManager private constructor(context: Context) {
 
   companion object {
     private const val MAX_RENDERER_RECOVERIES = 3
-    private const val DESKTOP_USER_AGENT =
-      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     private fun isEmulatorEnvironment(): Boolean {
       val fingerprint = Build.FINGERPRINT.lowercase()
       val hardware = Build.HARDWARE.lowercase()
       val product = Build.PRODUCT.lowercase()
       val model = Build.MODEL.lowercase()
+      val device = Build.DEVICE.lowercase()
       return fingerprint.contains("generic") ||
         fingerprint.contains("emulator") ||
         hardware.contains("ranchu") ||
         hardware.contains("goldfish") ||
         hardware.contains("cutf") ||
         hardware.contains("vsoc") ||
+        device.contains("vsoc") ||
+        device.contains("generic") ||
         product.contains("sdk") ||
+        product.contains("cf_") ||
         product.contains("emulator") ||
         product.contains("cuttlefish") ||
         model.contains("emulator") ||

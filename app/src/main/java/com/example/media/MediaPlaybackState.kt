@@ -2,7 +2,7 @@ package com.example.media
 
 data class MediaPlaybackState(
   val title: String = "YouTube Web",
-  val artist: String = "TubeWave Browser",
+  val artist: String = "YouTube Web",
   val artworkUrl: String = "",
   val isPlaying: Boolean = false,
   val hasVideo: Boolean = false,
@@ -15,7 +15,6 @@ data class MediaPlaybackState(
   val canGoBack: Boolean = false,
   val canGoForward: Boolean = false,
   val isFullscreen: Boolean = false,
-  val desktopMode: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
   val botCheckNoticeVisible: Boolean = false,

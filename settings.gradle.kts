@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "TubeWave"
+rootProject.name = "YouTube Web"
 
 include(":app")

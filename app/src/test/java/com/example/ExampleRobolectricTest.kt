@@ -16,10 +16,10 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
   @Test
-  fun `app name matches TubeWave`() {
+  fun `app name matches YouTube Web`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("TubeWave", appName)
+    assertEquals("YouTube Web", appName)
   }
 
   @Test

@@ -1,6 +1,6 @@
 {
-  "name": "TubeWave",
-  "description": "A web browser that opens YouTube Web on the main screen with seamless background playback and Previous, Play/Pause, and Next notification controls.",
+  "name": "YouTube Web",
+  "description": "A web browser that opens YouTube Web on the main screen with always-on background playback and Previous, Play/Pause, and Next notification controls.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

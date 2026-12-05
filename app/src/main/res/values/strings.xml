@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">TubeWave</string>
+    <string name="app_name">YouTube Web</string>
     <string name="notification_channel_name">Media Playback Controls</string>
-    <string name="notification_channel_desc">Controls background playback for YouTube and web media with Previous, Play/Pause, and Next buttons.</string>
+    <string name="notification_channel_desc">Controls background playback for YouTube Web with Previous, Play/Pause, and Next buttons.</string>
     <string name="action_previous">Previous</string>
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
@@ -20,12 +20,6 @@
     <string name="cd_play_pause">Play or pause media</string>
     <string name="cd_previous_track">Previous video</string>
     <string name="cd_next_track">Next video</string>
-    <string name="cd_background_mode">Background play status</string>
-    <string name="cd_bookmarks">Quick sites</string>
-    <string name="bg_play_active">BG Play ON</string>
-    <string name="bg_play_paused">BG Play OFF</string>
-    <string name="desktop_mode">Desktop site</string>
-    <string name="background_playback">Background playback</string>
     <string name="ad_block_title">Ad &amp; Popup Blocker</string>
     <string name="ad_block_subtitle">Skip video ads, banners, and sign-in popups</string>
     <string name="keep_screen_on">Keep screen awake</string>

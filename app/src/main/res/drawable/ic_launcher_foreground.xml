@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/tubewave_icon_1796457666226"
+        android:drawable="@drawable/youtube_web_icon_1796464763108"
         android:gravity="center" />
 </layer-list>

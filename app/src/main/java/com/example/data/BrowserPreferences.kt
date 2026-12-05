@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "tubewave_prefs")
 
 data class BrowserSettings(
-  val desktopMode: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
 )
@@ -21,7 +20,6 @@ class BrowserPreferences(context: Context) {
   private val appContext = context.applicationContext
 
   private object Keys {
-    val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val AD_BLOCK = booleanPreferencesKey("ad_block_enabled")
   }
@@ -29,15 +27,10 @@ class BrowserPreferences(context: Context) {
   val settingsFlow: Flow<BrowserSettings> =
     appContext.dataStore.data.map { prefs ->
       BrowserSettings(
-        desktopMode = prefs[Keys.DESKTOP_MODE] ?: false,
         keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
         adBlockEnabled = prefs[Keys.AD_BLOCK] ?: true,
       )
     }
-
-  suspend fun setDesktopMode(enabled: Boolean) {
-    appContext.dataStore.edit { it[Keys.DESKTOP_MODE] = enabled }
-  }
 
   suspend fun setKeepScreenOn(enabled: Boolean) {
     appContext.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
