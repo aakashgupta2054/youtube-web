@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "YouTube Web"
+rootProject.name = "YouTube Premium"
 
 include(":app")

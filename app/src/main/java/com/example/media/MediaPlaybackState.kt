@@ -3,8 +3,8 @@ package com.example.media
 import com.example.data.AppThemeMode
 
 data class MediaPlaybackState(
-  val title: String = "YouTube Web",
-  val artist: String = "YouTube Web",
+  val title: String = "YouTube Premium",
+  val artist: String = "YouTube Premium",
   val artworkUrl: String = "",
   val isPlaying: Boolean = false,
   val hasVideo: Boolean = false,

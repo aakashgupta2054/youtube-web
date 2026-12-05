@@ -48,7 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserSessionManager
 import com.example.ui.components.AdaptiveControlRail
 import com.example.ui.components.BotCheckNoticeBanner
-import com.example.ui.components.BottomControlDock
 import com.example.ui.components.BrowserOptionsSheetContent
 import com.example.ui.components.JsBridgeDialog
 import com.example.ui.components.NotificationPermissionBanner
@@ -143,14 +142,6 @@ fun BrowserScreen(
           isExpandedTablet = isExpandedTablet,
           onHomeClick = { browserManager.goHome() },
           onYouTubeMusicClick = { browserManager.openYouTubeMusic() },
-          onBack = { browserManager.goBack() },
-          onForward = { browserManager.goForward() },
-          onReloadOrStop = {
-            if (state.isLoading) browserManager.stopLoading() else browserManager.reload()
-          },
-          onPrevious = { browserManager.previous() },
-          onPlayPause = { browserManager.togglePlayPause() },
-          onNext = { browserManager.next() },
           onOpenOptions = { showOptionsSheet = true },
         )
 
@@ -244,7 +235,9 @@ fun BrowserScreen(
               .weight(1f)
               .fillMaxWidth()
               .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                WindowInsets.safeDrawing.only(
+                  WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                ),
               )
               .background(if (state.darkMode) Color.Black else Color.White),
         ) {
@@ -254,19 +247,6 @@ fun BrowserScreen(
             modifier = Modifier.fillMaxSize(),
           )
         }
-
-        BottomControlDock(
-          state = state,
-          isUltraCompact = isUltraCompact,
-          onBack = { browserManager.goBack() },
-          onForward = { browserManager.goForward() },
-          onReloadOrStop = {
-            if (state.isLoading) browserManager.stopLoading() else browserManager.reload()
-          },
-          onPrevious = { browserManager.previous() },
-          onPlayPause = { browserManager.togglePlayPause() },
-          onNext = { browserManager.next() },
-        )
       }
     }
 

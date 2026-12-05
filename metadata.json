@@ -1,6 +1,6 @@
 {
-  "name": "YouTube Web",
-  "description": "A web browser that opens YouTube Web on the main screen with always-on background playback and Previous, Play/Pause, and Next notification controls.",
+  "name": "YouTube Premium",
+  "description": "A distraction-free YouTube Premium & YT Music browser with ad-free playback, always-on background audio, and notification media controls.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

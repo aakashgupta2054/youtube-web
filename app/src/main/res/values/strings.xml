@@ -1,13 +1,13 @@
 <resources>
-    <string name="app_name">YouTube Web</string>
+    <string name="app_name">YouTube Premium</string>
     <string name="notification_channel_name">Media Playback Controls</string>
-    <string name="notification_channel_desc">Controls background playback for YouTube Web with Previous, Play/Pause, and Next buttons.</string>
+    <string name="notification_channel_desc">Controls background playback for YouTube Premium with Previous, Play/Pause, and Next buttons.</string>
     <string name="action_previous">Previous</string>
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
     <string name="action_next">Next</string>
     <string name="action_stop">Stop</string>
-    <string name="default_media_title">YouTube Web</string>
+    <string name="default_media_title">YouTube Premium</string>
     <string name="default_media_subtitle">Background playback ready</string>
     <string name="url_bar_placeholder">Search YouTube or enter URL…</string>
     <string name="cd_back">Navigate back</string>
