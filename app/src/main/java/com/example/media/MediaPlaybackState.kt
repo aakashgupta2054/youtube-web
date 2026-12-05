@@ -17,10 +17,12 @@ data class MediaPlaybackState(
   val isFullscreen: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
+  val darkMode: Boolean = true,
   val botCheckNoticeVisible: Boolean = false,
 ) {
   companion object {
     const val DEFAULT_HOME_URL = "https://m.youtube.com"
+    const val YOUTUBE_MUSIC_URL = "https://music.youtube.com"
     const val GOOGLE_SIGN_IN_URL =
       "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
   }

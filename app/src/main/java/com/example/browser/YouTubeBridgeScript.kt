@@ -310,6 +310,7 @@ object YouTubeBridgeScript {
         var title = (ms && ms.title) ? ms.title : '';
         if (!title) {
           var titleSelectors = [
+            'ytmusic-player-bar .title',
             'h2.slim-video-information-title span',
             'h2.slim-video-information-title',
             'ytm-slim-video-metadata-section-renderer h2',
@@ -334,6 +335,7 @@ object YouTubeBridgeScript {
         var artist = (ms && ms.artist) ? ms.artist : '';
         if (!artist) {
           var artistSelectors = [
+            'ytmusic-player-bar .byline',
             '.slim-owner-icon-and-title .ytm-badge-and-byline-item-byline',
             '.slim-owner-channel-name',
             'ytm-slim-owner-renderer .yt-core-attributed-string',
@@ -482,11 +484,11 @@ object YouTubeBridgeScript {
         var media = findActiveMedia();
         if (media) {
           media.play().catch(function() {
-            var btn = document.querySelector('.ytp-play-button, button[aria-label="Play"], .player-controls-middle button');
+            var btn = document.querySelector('#play-pause-button, ytmusic-player-bar #play-pause-button, .ytp-play-button, button[aria-label="Play"], .player-controls-middle button');
             if (btn) btn.click();
           });
         } else {
-          var playBtn = document.querySelector('.ytp-play-button, button[aria-label*="Play"]');
+          var playBtn = document.querySelector('#play-pause-button, ytmusic-player-bar #play-pause-button, .ytp-play-button, button[aria-label*="Play"]');
           if (playBtn) playBtn.click();
         }
         setTimeout(reportMediaState, 150);
@@ -516,6 +518,9 @@ object YouTubeBridgeScript {
         window.__tubeWaveUserGestureAt = Date.now();
         window.__tubeWaveNativePaused = false;
         var nextSelectors = [
+          'ytmusic-player-bar .next-button',
+          'tp-yt-paper-icon-button.next-button',
+          '.next-button',
           'a.ytp-next-button:not([aria-disabled="true"])',
           'button.ytp-next-button:not([aria-disabled="true"])',
           'button[aria-label="Next video"]:not([disabled])',
@@ -557,6 +562,9 @@ object YouTubeBridgeScript {
         window.__tubeWaveUserGestureAt = Date.now();
         window.__tubeWaveNativePaused = false;
         var prevSelectors = [
+          'ytmusic-player-bar .previous-button',
+          'tp-yt-paper-icon-button.previous-button',
+          '.previous-button',
           'a.ytp-prev-button:not([aria-disabled="true"])',
           'button.ytp-prev-button:not([aria-disabled="true"])',
           'button[aria-label="Previous video"]:not([disabled])',

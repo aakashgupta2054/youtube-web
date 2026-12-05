@@ -14,6 +14,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class BrowserSettings(
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
+  val darkMode: Boolean = true,
 )
 
 class BrowserPreferences(context: Context) {
@@ -22,6 +23,7 @@ class BrowserPreferences(context: Context) {
   private object Keys {
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val AD_BLOCK = booleanPreferencesKey("ad_block_enabled")
+    val DARK_MODE = booleanPreferencesKey("dark_mode")
   }
 
   val settingsFlow: Flow<BrowserSettings> =
@@ -29,6 +31,7 @@ class BrowserPreferences(context: Context) {
       BrowserSettings(
         keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
         adBlockEnabled = prefs[Keys.AD_BLOCK] ?: true,
+        darkMode = prefs[Keys.DARK_MODE] ?: true,
       )
     }
 
@@ -38,5 +41,9 @@ class BrowserPreferences(context: Context) {
 
   suspend fun setAdBlockEnabled(enabled: Boolean) {
     appContext.dataStore.edit { it[Keys.AD_BLOCK] = enabled }
+  }
+
+  suspend fun setDarkMode(enabled: Boolean) {
+    appContext.dataStore.edit { it[Keys.DARK_MODE] = enabled }
   }
 }

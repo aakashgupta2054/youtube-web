@@ -6,7 +6,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserSessionManager
 import com.example.ui.BrowserScreen
 import com.example.ui.theme.TubeWaveTheme
@@ -17,15 +20,28 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge(
-      statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-    )
-
     browserManager = BrowserSessionManager.getInstance(applicationContext)
 
     setContent {
-      TubeWaveTheme(darkTheme = true) {
+      val state by browserManager.state.collectAsStateWithLifecycle()
+
+      LaunchedEffect(state.darkMode) {
+        val barStyle =
+          if (state.darkMode) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+          } else {
+            SystemBarStyle.light(
+              android.graphics.Color.TRANSPARENT,
+              android.graphics.Color.TRANSPARENT,
+            )
+          }
+        enableEdgeToEdge(
+          statusBarStyle = barStyle,
+          navigationBarStyle = barStyle,
+        )
+      }
+
+      TubeWaveTheme(darkTheme = state.darkMode) {
         BrowserScreen(
           browserManager = browserManager,
           modifier = Modifier.fillMaxSize(),

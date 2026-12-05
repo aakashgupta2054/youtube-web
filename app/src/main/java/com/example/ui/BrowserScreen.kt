@@ -12,12 +12,13 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,17 +36,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -55,6 +60,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
@@ -185,10 +191,11 @@ fun BrowserScreen(
         .imePadding(),
   ) {
     Column(modifier = Modifier.fillMaxSize()) {
-      // Minimal Top Header Bar (Search Bar Hidden)
+      // Minimal Top Header Bar
       TopBrowserBar(
         state = state,
         onHomeClick = { browserManager.goHome() },
+        onYouTubeMusicClick = { browserManager.openYouTubeMusic() },
         onOpenOptions = { showOptionsSheet = true },
       )
 
@@ -228,20 +235,6 @@ fun BrowserScreen(
           browserManager = browserManager,
           keepScreenOn = state.keepScreenOn,
           modifier = Modifier.fillMaxSize(),
-        )
-      }
-
-      // Live Mini Now-Playing Strip
-      AnimatedVisibility(
-        visible = state.hasVideo,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
-      ) {
-        NowPlayingMiniStrip(
-          state = state,
-          onPrevious = { browserManager.previous() },
-          onPlayPause = { browserManager.togglePlayPause() },
-          onNext = { browserManager.next() },
         )
       }
 
@@ -296,6 +289,7 @@ fun BrowserScreen(
       ) {
         BrowserOptionsSheetContent(
           state = state,
+          onToggleDarkMode = { browserManager.setDarkMode(it) },
           onToggleAdBlock = { browserManager.setAdBlockEnabled(it) },
           onToggleKeepScreenOn = { browserManager.setKeepScreenOn(it) },
         )
@@ -344,8 +338,11 @@ private fun WebViewHost(
 private fun TopBrowserBar(
   state: MediaPlaybackState,
   onHomeClick: () -> Unit,
+  onYouTubeMusicClick: () -> Unit,
   onOpenOptions: () -> Unit,
 ) {
+  val isMusicMode = state.currentUrl.contains("music.youtube.com", ignoreCase = true)
+
   Surface(
     color = MaterialTheme.colorScheme.surface,
     tonalElevation = 2.dp,
@@ -358,9 +355,9 @@ private fun TopBrowserBar(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
       ) {
-        // Brand / YouTube Home Button
+        // Brand / Current Mode Home Button
         Box(
           contentAlignment = Alignment.Center,
           modifier =
@@ -371,7 +368,9 @@ private fun TopBrowserBar(
               .background(
                 Brush.linearGradient(listOf(CrimsonPrimary, CoralSecondary)),
               )
-              .clickable(onClick = onHomeClick)
+              .clickable {
+                if (isMusicMode) onYouTubeMusicClick() else onHomeClick()
+              }
               .testTag("home_button"),
         ) {
           Icon(
@@ -382,20 +381,70 @@ private fun TopBrowserBar(
           )
         }
 
-        // Options Menu Button (Settings & Developer Info)
-        IconButton(
-          onClick = onOpenOptions,
-          modifier =
-            Modifier
-              .size(44.dp)
-              .minimumInteractiveComponentSize()
-              .testTag("options_button"),
+        // Right Action Cluster: 1-Tap Opposite Platform Chip + Settings
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Tune,
-            contentDescription = stringResource(R.string.cd_more_options),
-            tint = MaterialTheme.colorScheme.onSurface,
-          )
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .border(
+                  width = 1.dp,
+                  color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                  shape = RoundedCornerShape(20.dp),
+                )
+                .clickable {
+                  if (isMusicMode) onHomeClick() else onYouTubeMusicClick()
+                }
+                .testTag(if (isMusicMode) "tab_youtube" else "tab_yt_music"),
+          ) {
+            AnimatedContent(
+              targetState = isMusicMode,
+              transitionSpec = { fadeIn() togetherWith fadeOut() },
+              label = "quick_switch_chip",
+            ) { music ->
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+              ) {
+                Icon(
+                  imageVector =
+                    if (music) Icons.Rounded.SmartDisplay else Icons.Rounded.LibraryMusic,
+                  contentDescription = null,
+                  tint = CrimsonPrimary,
+                  modifier = Modifier.size(17.dp),
+                )
+                Text(
+                  text = if (music) "YouTube" else "YT Music",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+
+          // Options Menu Button (Settings & Developer Info)
+          IconButton(
+            onClick = onOpenOptions,
+            modifier =
+              Modifier
+                .size(44.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("options_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Tune,
+              contentDescription = stringResource(R.string.cd_more_options),
+              tint = MaterialTheme.colorScheme.onSurface,
+            )
+          }
         }
       }
 
@@ -420,125 +469,6 @@ private fun TopBrowserBar(
 }
 
 @Composable
-private fun NowPlayingMiniStrip(
-  state: MediaPlaybackState,
-  onPrevious: () -> Unit,
-  onPlayPause: () -> Unit,
-  onNext: () -> Unit,
-) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    tonalElevation = 4.dp,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column {
-      val fraction =
-        if (state.durationMs > 0) {
-          (state.currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-          0f
-        }
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth(fraction)
-              .height(2.dp)
-              .background(CrimsonPrimary),
-        )
-      }
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-      ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier =
-            Modifier
-              .size(34.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(
-                if (state.isPlaying) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-              ),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.GraphicEq,
-            contentDescription = null,
-            tint =
-              if (state.isPlaying) CrimsonPrimary
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
-        }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = state.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = state.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-
-        IconButton(
-          onClick = onPrevious,
-          modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.SkipPrevious,
-            contentDescription = stringResource(R.string.cd_previous_track),
-            tint = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-
-        IconButton(
-          onClick = onPlayPause,
-          modifier = Modifier.size(42.dp).minimumInteractiveComponentSize(),
-        ) {
-          Icon(
-            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = stringResource(R.string.cd_play_pause),
-            tint = CrimsonPrimary,
-          )
-        }
-
-        IconButton(
-          onClick = onNext,
-          modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.SkipNext,
-            contentDescription = stringResource(R.string.cd_next_track),
-            tint = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
 private fun BottomControlDock(
   state: MediaPlaybackState,
   onBack: () -> Unit,
@@ -554,10 +484,30 @@ private fun BottomControlDock(
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(modifier = Modifier.navigationBarsPadding()) {
-      HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-      )
+      if (state.hasVideo && state.durationMs > 0) {
+        val fraction =
+          (state.currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth(fraction)
+                .height(2.dp)
+                .background(CrimsonPrimary),
+          )
+        }
+      } else {
+        HorizontalDivider(
+          thickness = 0.5.dp,
+          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+        )
+      }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -619,61 +569,75 @@ private fun BottomControlDock(
           }
         }
 
-        // Media Playback Cluster (Previous, Play/Pause, Next)
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(2.dp),
+        // Media Playback Capsule (Previous, Play/Pause, Next)
+        Surface(
+          shape = RoundedCornerShape(24.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          modifier =
+            Modifier.border(
+              width = 0.75.dp,
+              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+              shape = RoundedCornerShape(24.dp),
+            ),
         ) {
-          IconButton(
-            onClick = onPrevious,
-            modifier =
-              Modifier
-                .size(48.dp)
-                .testTag("media_prev_button"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
           ) {
-            Icon(
-              imageVector = Icons.Rounded.SkipPrevious,
-              contentDescription = stringResource(R.string.cd_previous_track),
-              tint = MaterialTheme.colorScheme.onSurface,
-            )
-          }
+            IconButton(
+              onClick = onPrevious,
+              modifier =
+                Modifier
+                  .size(44.dp)
+                  .minimumInteractiveComponentSize()
+                  .testTag("media_prev_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.SkipPrevious,
+                contentDescription = stringResource(R.string.cd_previous_track),
+                tint = MaterialTheme.colorScheme.onSurface,
+              )
+            }
 
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-              Modifier
-                .size(44.dp)
-                .minimumInteractiveComponentSize()
-                .clip(CircleShape)
-                .background(
-                  if (state.isPlaying) CrimsonPrimary
-                  else MaterialTheme.colorScheme.primaryContainer,
-                )
-                .clickable(onClick = onPlayPause)
-                .testTag("media_play_pause_button"),
-          ) {
-            Icon(
-              imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-              contentDescription = stringResource(R.string.cd_play_pause),
-              tint =
-                if (state.isPlaying) Color.White
-                else MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.size(24.dp),
-            )
-          }
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier =
+                Modifier
+                  .size(42.dp)
+                  .minimumInteractiveComponentSize()
+                  .clip(CircleShape)
+                  .background(
+                    if (state.isPlaying) CrimsonPrimary
+                    else MaterialTheme.colorScheme.primaryContainer,
+                  )
+                  .clickable(onClick = onPlayPause)
+                  .testTag("media_play_pause_button"),
+            ) {
+              Icon(
+                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(R.string.cd_play_pause),
+                tint =
+                  if (state.isPlaying) Color.White
+                  else MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(22.dp),
+              )
+            }
 
-          IconButton(
-            onClick = onNext,
-            modifier =
-              Modifier
-                .size(48.dp)
-                .testTag("media_next_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.SkipNext,
-              contentDescription = stringResource(R.string.cd_next_track),
-              tint = MaterialTheme.colorScheme.onSurface,
-            )
+            IconButton(
+              onClick = onNext,
+              modifier =
+                Modifier
+                  .size(44.dp)
+                  .minimumInteractiveComponentSize()
+                  .testTag("media_next_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = stringResource(R.string.cd_next_track),
+                tint = MaterialTheme.colorScheme.onSurface,
+              )
+            }
           }
         }
       }
@@ -792,6 +756,7 @@ private fun BotCheckNoticeBanner(
 @Composable
 private fun BrowserOptionsSheetContent(
   state: MediaPlaybackState,
+  onToggleDarkMode: (Boolean) -> Unit,
   onToggleAdBlock: (Boolean) -> Unit,
   onToggleKeepScreenOn: (Boolean) -> Unit,
 ) {
@@ -800,6 +765,7 @@ private fun BrowserOptionsSheetContent(
       Modifier
         .fillMaxWidth()
         .widthIn(max = 600.dp)
+        .verticalScroll(rememberScrollState())
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -809,6 +775,43 @@ private fun BrowserOptionsSheetContent(
       style = MaterialTheme.typography.titleLarge,
       color = MaterialTheme.colorScheme.onSurface,
     )
+
+    // Appearance (Light / Dark Mode)
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        Text(
+          text = "Appearance",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          ThemeChoiceButton(
+            label = "Light",
+            icon = Icons.Rounded.LightMode,
+            selected = !state.darkMode,
+            onClick = { onToggleDarkMode(false) },
+            modifier = Modifier.weight(1f).testTag("theme_light_button"),
+          )
+          ThemeChoiceButton(
+            label = "Dark",
+            icon = Icons.Rounded.DarkMode,
+            selected = state.darkMode,
+            onClick = { onToggleDarkMode(true) },
+            modifier = Modifier.weight(1f).testTag("theme_dark_button"),
+          )
+        }
+      }
+    }
 
     // Playback & Browser Toggles
     Surface(
@@ -970,6 +973,51 @@ private fun BrowserOptionsSheetContent(
     }
 
     Spacer(modifier = Modifier.height(8.dp))
+  }
+}
+
+@Composable
+private fun ThemeChoiceButton(
+  label: String,
+  icon: ImageVector,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(12.dp),
+    color = if (selected) CrimsonPrimary else MaterialTheme.colorScheme.surface,
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(12.dp))
+        .border(
+          width = 1.dp,
+          color =
+            if (selected) CrimsonPrimary
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+          shape = RoundedCornerShape(12.dp),
+        )
+        .clickable(onClick = onClick),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+      modifier = Modifier.padding(vertical = 11.dp, horizontal = 12.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(18.dp),
+      )
+      Spacer(modifier = Modifier.width(8.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+      )
+    }
   }
 }
 

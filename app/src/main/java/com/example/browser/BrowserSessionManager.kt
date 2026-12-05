@@ -1,6 +1,7 @@
 package com.example.browser
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.MutableContextWrapper
@@ -88,9 +89,11 @@ class BrowserSessionManager private constructor(context: Context) {
           it.copy(
             keepScreenOn = settings.keepScreenOn,
             adBlockEnabled = settings.adBlockEnabled,
+            darkMode = settings.darkMode,
           )
         }
         applyAdBlockSetting(settings.adBlockEnabled)
+        applyDarkModeSetting(settings.darkMode)
       }
     }
   }
@@ -137,6 +140,7 @@ class BrowserSessionManager private constructor(context: Context) {
     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
       WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet())
     }
+    applyWebViewDarkMode(wv, _state.value.darkMode)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
       WebViewCompat.addDocumentStartJavaScript(
@@ -434,6 +438,12 @@ class BrowserSessionManager private constructor(context: Context) {
     loadUrl(MediaPlaybackState.DEFAULT_HOME_URL)
   }
 
+  fun openYouTubeMusic() {
+    lastRecoveredBotVideoId = ""
+    _state.update { it.copy(botCheckNoticeVisible = false) }
+    loadUrl(MediaPlaybackState.YOUTUBE_MUSIC_URL)
+  }
+
   fun openGoogleSignIn() {
     _state.update { it.copy(botCheckNoticeVisible = false) }
     loadUrl(MediaPlaybackState.GOOGLE_SIGN_IN_URL)
@@ -579,6 +589,42 @@ class BrowserSessionManager private constructor(context: Context) {
 
   fun setKeepScreenOn(enabled: Boolean) {
     scope.launch { preferences.setKeepScreenOn(enabled) }
+  }
+
+  fun setDarkMode(enabled: Boolean) {
+    scope.launch { preferences.setDarkMode(enabled) }
+    applyDarkModeSetting(enabled)
+  }
+
+  private fun applyDarkModeSetting(enabled: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      try {
+        val uiModeManager = appContext.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiModeManager?.setApplicationNightMode(
+          if (enabled) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO,
+        )
+      } catch (_: Exception) {}
+    }
+    mainHandler.post {
+      val wv = currentWebView ?: return@post
+      if (!wv.isDestroyed) {
+        applyWebViewDarkMode(wv, enabled)
+      }
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun applyWebViewDarkMode(wv: WebView, enabled: Boolean) {
+    try {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, enabled)
+      } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+        WebSettingsCompat.setForceDark(
+          wv.settings,
+          if (enabled) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
+        )
+      }
+    } catch (_: Exception) {}
   }
 
   fun dismissJsDialog(confirmed: Boolean, promptInput: String = "") {
