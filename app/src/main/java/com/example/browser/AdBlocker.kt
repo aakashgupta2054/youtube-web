@@ -1,0 +1,114 @@
+package com.example.browser
+
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
+
+object AdBlocker {
+
+  private val blockedHostSuffixes =
+    listOf(
+      "doubleclick.net",
+      "googlesyndication.com",
+      "googleadservices.com",
+      "adservice.google.com",
+      "2mdn.net",
+      "ads.youtube.com",
+      "adnxs.com",
+      "adsrvr.org",
+      "taboola.com",
+      "outbrain.com",
+      "amazon-adsystem.com",
+      "criteo.com",
+      "pubmatic.com",
+      "rubiconproject.com",
+      "openx.net",
+      "moatads.com",
+      "scorecardresearch.com",
+      "quantserve.com",
+      "chartbeat.com",
+      "adsafeprotected.com",
+      "casalemedia.com",
+      "advertising.com",
+    )
+
+  private val youtubeAdPathFragments =
+    listOf(
+      "/api/stats/ads",
+      "/pagead/",
+      "/ptracking",
+      "/get_midroll_",
+      "/pcs/activeview",
+      "/youtubei/v1/log_event",
+    )
+
+  fun shouldBlock(request: WebResourceRequest): Boolean {
+    val uri = request.url ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+
+    val host = uri.host?.lowercase() ?: return false
+    val path = uri.path?.lowercase() ?: ""
+    val fullUrl = uri.toString().lowercase()
+
+    for (suffix in blockedHostSuffixes) {
+      if (host == suffix || host.endsWith(".$suffix")) {
+        return true
+      }
+    }
+
+    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+      for (fragment in youtubeAdPathFragments) {
+        if (path.contains(fragment)) {
+          return true
+        }
+      }
+      if (path == "/api/stats/qoe" && fullUrl.contains("adformat=")) {
+        return true
+      }
+    }
+
+    if (host.endsWith("googlevideo.com") && path.contains("/videoplayback")) {
+      if (fullUrl.contains("&oad=") || fullUrl.contains("?oad=") || fullUrl.contains("&adformat=")) {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  fun emptyResponse(): WebResourceResponse {
+    return WebResourceResponse(
+      "text/plain",
+      "utf-8",
+      200,
+      "OK",
+      mapOf("Access-Control-Allow-Origin" to "*"),
+      ByteArrayInputStream(ByteArray(0)),
+    )
+  }
+
+  fun extractYouTubeVideoId(urlStr: String?): String? {
+    if (urlStr.isNullOrBlank()) return null
+    return try {
+      val uri = Uri.parse(urlStr)
+      val host = uri.host?.lowercase() ?: return null
+      if (!host.contains("youtube.com") && !host.contains("youtu.be")) return null
+      if (host == "youtu.be") {
+        return uri.lastPathSegment?.takeIf { it.length >= 6 }
+      }
+      uri.getQueryParameter("v")?.takeIf { it.length >= 6 }
+        ?: run {
+          val segments = uri.pathSegments
+          if (segments.size >= 2 && (segments[0] == "shorts" || segments[0] == "live")) {
+            segments[1].takeIf { it.length >= 6 }
+          } else {
+            null
+          }
+        }
+    } catch (_: Exception) {
+      null
+    }
+  }
+}
