@@ -2,18 +2,36 @@ package com.example.browser
 
 object YouTubeBridgeScript {
 
-  fun buildInitScript(adBlockEnabled: Boolean): String =
+  fun buildInitScript(adBlockEnabled: Boolean, darkMode: Boolean = true): String =
     """
     (function() {
-      window.__tubeWaveAdBlockEnabled = $adBlockEnabled;
+      var initialAdBlock = $adBlockEnabled;
+      var initialDark = $darkMode;
+      try {
+        if (window.AndroidMediaBridge) {
+          if (typeof window.AndroidMediaBridge.isAdBlockEnabled === 'function') {
+            initialAdBlock = !!window.AndroidMediaBridge.isAdBlockEnabled();
+          }
+          if (typeof window.AndroidMediaBridge.isDarkMode === 'function') {
+            initialDark = !!window.AndroidMediaBridge.isDarkMode();
+          }
+        }
+      } catch (e) {}
+      window.__tubeWaveAdBlockEnabled = initialAdBlock;
+      window.__tubeWaveDarkMode = initialDark;
       if (window.__tubeWaveInstalled) {
         if (window.__tubeWaveApplyAdBlockStyle) window.__tubeWaveApplyAdBlockStyle();
+        if (window.__tubeWaveSetDarkMode) window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
         return;
       }
       window.__tubeWaveInstalled = true;
       window.__tubeWaveNativePaused = false;
       window.__tubeWaveUserPaused = false;
       window.__tubeWaveUserGestureAt = 0;
+      window.__tubeWaveLastPlayerPauseTapAt = 0;
+      window.__tubeWaveSyntheticActionAt = 0;
+      window.__tubeWaveWasAdPlaying = false;
+      window.__tubeWaveAdEndedAt = 0;
       window.__tubeWaveObservedVideo = null;
       window.__tubeWaveSavedMuted = null;
       window.__tubeWaveLastBotReportKey = '';
@@ -23,6 +41,63 @@ object YouTubeBridgeScript {
       } catch (e) {
         isTopFrame = false;
       }
+
+      // 0. Sync prefers-color-scheme & YouTube dark/light theme
+      var themeListeners = [];
+      if (typeof window.matchMedia === 'function') {
+        var origMatchMedia = window.matchMedia.bind(window);
+        window.matchMedia = function(query) {
+          var q = String(query || '').toLowerCase();
+          var isDarkQuery = q.indexOf('prefers-color-scheme') !== -1 && q.indexOf('dark') !== -1;
+          var isLightQuery = q.indexOf('prefers-color-scheme') !== -1 && q.indexOf('light') !== -1;
+          if (!isDarkQuery && !isLightQuery) {
+            return origMatchMedia(query);
+          }
+          var mql = {
+            media: query,
+            onchange: null,
+            get matches() {
+              return isDarkQuery ? !!window.__tubeWaveDarkMode : !window.__tubeWaveDarkMode;
+            },
+            addListener: function(cb) { if (typeof cb === 'function') themeListeners.push({ mql: mql, cb: cb }); },
+            removeListener: function(cb) { themeListeners = themeListeners.filter(function(x) { return x.cb !== cb; }); },
+            addEventListener: function(type, cb) { if (type === 'change' && typeof cb === 'function') themeListeners.push({ mql: mql, cb: cb }); },
+            removeEventListener: function(type, cb) { if (type === 'change') themeListeners = themeListeners.filter(function(x) { return x.cb !== cb; }); },
+            dispatchEvent: function() { return true; }
+          };
+          return mql;
+        };
+      }
+
+      window.__tubeWaveSetDarkMode = function(enabled) {
+        window.__tubeWaveDarkMode = !!enabled;
+        try {
+          var root = document.documentElement;
+          if (root) {
+            root.style.colorScheme = window.__tubeWaveDarkMode ? 'dark' : 'light';
+            if (window.__tubeWaveDarkMode) {
+              root.setAttribute('dark', '');
+            } else {
+              root.removeAttribute('dark');
+            }
+          }
+          var ytApps = document.querySelectorAll('ytd-app, ytm-app');
+          for (var i = 0; i < ytApps.length; i++) {
+            if (window.__tubeWaveDarkMode) {
+              ytApps[i].setAttribute('dark', '');
+            } else {
+              ytApps[i].removeAttribute('dark');
+            }
+          }
+          for (var j = 0; j < themeListeners.length; j++) {
+            try {
+              var entry = themeListeners[j];
+              entry.cb({ matches: entry.mql.matches, media: entry.mql.media });
+            } catch (e) {}
+          }
+        } catch (e) {}
+      };
+      window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
 
       // 1. Reduce WebView/automation fingerprints
       try {
@@ -64,10 +139,24 @@ object YouTubeBridgeScript {
       document.addEventListener('webkitvisibilitychange', stopHiddenEvents, true);
       window.addEventListener('pagehide', stopHiddenEvents, true);
 
-      var markGesture = function() {
-        window.__tubeWaveUserGestureAt = Date.now();
+      var markGesture = function(event) {
+        if (!event || event.isTrusted === false) return;
+        if (Date.now() - window.__tubeWaveSyntheticActionAt < 400) return;
+        var now = Date.now();
+        window.__tubeWaveUserGestureAt = now;
         window.__tubeWaveNativePaused = false;
         window.__tubeWaveUserPaused = false;
+        try {
+          var t = event.target;
+          if (event.type === 'keydown') {
+            var k = event.key || '';
+            if (k === ' ' || k === 'k' || k === 'K' || k === 'MediaPlayPause') {
+              window.__tubeWaveLastPlayerPauseTapAt = now;
+            }
+          } else if (t && t.closest && t.closest('#movie_player, .html5-video-player, ytm-player, .player-controls-middle, #play-pause-button, ytmusic-player-bar, video')) {
+            window.__tubeWaveLastPlayerPauseTapAt = now;
+          }
+        } catch (e) {}
       };
       document.addEventListener('pointerdown', markGesture, true);
       document.addEventListener('touchstart', markGesture, true);
@@ -262,29 +351,69 @@ object YouTubeBridgeScript {
         window.AndroidMediaBridge.onBotCheckDetected(vid);
       }
 
+      function isAdCurrentlyPlaying() {
+        var player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+        return !!(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
+      }
+
+      function ensurePlayingAfterAd() {
+        var delays = [0, 140, 400, 850, 1400];
+        delays.forEach(function(delay) {
+          setTimeout(function() {
+            if (window.__tubeWaveNativePaused || window.__tubeWaveUserPaused || isAdCurrentlyPlaying()) return;
+            var media = findActiveMedia();
+            if (media && media.paused && !media.ended) {
+              media.play().catch(function() {
+                if (delay >= 400 && media.readyState >= 1) {
+                  var playBtn = document.querySelector('.ytp-play-button, button[aria-label="Play"], .player-controls-middle button[aria-label*="Play"]');
+                  if (playBtn) {
+                    window.__tubeWaveSyntheticActionAt = Date.now();
+                    try { playBtn.click(); } catch (e) {}
+                  }
+                }
+              });
+            }
+          }, delay);
+        });
+      }
+
       function handleActiveAdsAndPrompts() {
         if (!window.__tubeWaveAdBlockEnabled) return;
         window.__tubeWaveApplyAdBlockStyle();
 
-        // Skip any active video ad immediately
-        var player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
-        var isAdPlaying = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+        // Skip any active video ad immediately without triggering user-pause state
+        var isAdPlaying = isAdCurrentlyPlaying();
         var video = document.querySelector('video');
-        if (isAdPlaying && video) {
-          if (window.__tubeWaveSavedMuted === null) {
-            window.__tubeWaveSavedMuted = video.muted;
-          }
-          video.muted = true;
-          if (isFinite(video.duration) && video.duration > 0.2) {
-            try { video.currentTime = video.duration; } catch (e) {}
+        if (isAdPlaying) {
+          window.__tubeWaveWasAdPlaying = true;
+          window.__tubeWaveUserPaused = false;
+          window.__tubeWaveNativePaused = false;
+          if (video) {
+            if (window.__tubeWaveSavedMuted === null) {
+              window.__tubeWaveSavedMuted = video.muted;
+            }
+            video.muted = true;
+            if (isFinite(video.duration) && video.duration > 0.25 && video.currentTime < video.duration - 0.1) {
+              try { video.currentTime = video.duration; } catch (e) {}
+            }
           }
           var skipButtons = document.querySelectorAll('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, button[class*="skip"]');
           for (var i = 0; i < skipButtons.length; i++) {
+            window.__tubeWaveSyntheticActionAt = Date.now();
             try { skipButtons[i].click(); } catch (e) {}
           }
-        } else if (!isAdPlaying && video && window.__tubeWaveSavedMuted !== null) {
-          video.muted = window.__tubeWaveSavedMuted;
-          window.__tubeWaveSavedMuted = null;
+        } else {
+          if (video && window.__tubeWaveSavedMuted !== null) {
+            video.muted = window.__tubeWaveSavedMuted;
+            window.__tubeWaveSavedMuted = null;
+          }
+          if (window.__tubeWaveWasAdPlaying) {
+            window.__tubeWaveWasAdPlaying = false;
+            window.__tubeWaveAdEndedAt = Date.now();
+            window.__tubeWaveUserPaused = false;
+            window.__tubeWaveNativePaused = false;
+            ensurePlayingAfterAd();
+          }
         }
 
         // Dismiss soft "Sign in" or promo popups without breaking login page
@@ -293,6 +422,7 @@ object YouTubeBridgeScript {
           for (var d = 0; d < dismissBtns.length; d++) {
             var txt = (dismissBtns[d].textContent || '').trim().toLowerCase();
             if (txt === 'no thanks' || txt === 'dismiss' || txt === 'not now' || txt === 'skip trial') {
+              window.__tubeWaveSyntheticActionAt = Date.now();
               try { dismissBtns[d].click(); } catch (e) {}
             }
           }
@@ -417,17 +547,24 @@ object YouTubeBridgeScript {
         var events = ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'durationchange', 'emptied'];
         events.forEach(function(evt) {
           media.addEventListener(evt, function() {
-            if (evt === 'pause' && !media.ended && media.readyState >= 2) {
-              var sinceGesture = Date.now() - window.__tubeWaveUserGestureAt;
-              if (sinceGesture <= 1200) {
+            var justFinishedAd = window.__tubeWaveWasAdPlaying || (Date.now() - window.__tubeWaveAdEndedAt <= 3500);
+            if (evt === 'pause' && !media.ended && media.readyState >= 1) {
+              var sincePlayerTap = Date.now() - window.__tubeWaveLastPlayerPauseTapAt;
+              if (!isAdCurrentlyPlaying() && !justFinishedAd && sincePlayerTap <= 900) {
                 window.__tubeWaveUserPaused = true;
               } else if (!window.__tubeWaveNativePaused && !window.__tubeWaveUserPaused) {
                 setTimeout(function() {
                   if (!window.__tubeWaveNativePaused && !window.__tubeWaveUserPaused && media.paused && !media.ended) {
                     media.play().catch(function() {});
                   }
-                }, 80);
+                }, 90);
               }
+            }
+            if (evt === 'ended' && justFinishedAd) {
+              window.__tubeWaveAdEndedAt = Date.now();
+              window.__tubeWaveUserPaused = false;
+              window.__tubeWaveNativePaused = false;
+              ensurePlayingAfterAd();
             }
             if (evt === 'play' || evt === 'playing') {
               window.__tubeWaveNativePaused = false;
@@ -459,10 +596,12 @@ object YouTubeBridgeScript {
         }
       });
       if (document.documentElement) {
+        window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
         observer.observe(document.documentElement, { childList: true, subtree: true });
       } else {
         document.addEventListener('DOMContentLoaded', function() {
           window.__tubeWaveApplyAdBlockStyle();
+          window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
           if (document.documentElement) {
             observer.observe(document.documentElement, { childList: true, subtree: true });
           }

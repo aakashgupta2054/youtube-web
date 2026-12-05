@@ -5,12 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserSessionManager
+import com.example.data.AppThemeMode
 import com.example.ui.BrowserScreen
 import com.example.ui.theme.TubeWaveTheme
 
@@ -24,6 +26,13 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       val state by browserManager.state.collectAsStateWithLifecycle()
+      val systemDark = isSystemInDarkTheme()
+
+      LaunchedEffect(systemDark, state.themeMode) {
+        if (state.themeMode == AppThemeMode.SYSTEM) {
+          browserManager.onSystemDarkModeChanged(systemDark)
+        }
+      }
 
       LaunchedEffect(state.darkMode) {
         val barStyle =

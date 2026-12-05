@@ -41,6 +41,7 @@ object AdBlocker {
       "/get_midroll_",
       "/pcs/activeview",
       "/youtubei/v1/log_event",
+      "/youtubei/v1/player/ad_break",
     )
 
   fun shouldBlock(request: WebResourceRequest): Boolean {
@@ -70,7 +71,13 @@ object AdBlocker {
     }
 
     if (host.endsWith("googlevideo.com") && path.contains("/videoplayback")) {
-      if (fullUrl.contains("&oad=") || fullUrl.contains("?oad=") || fullUrl.contains("&adformat=")) {
+      if (
+        fullUrl.contains("&oad=") ||
+          fullUrl.contains("?oad=") ||
+          fullUrl.contains("&adformat=") ||
+          fullUrl.contains("?adformat=") ||
+          fullUrl.contains("&ad_type=")
+      ) {
         return true
       }
     }
