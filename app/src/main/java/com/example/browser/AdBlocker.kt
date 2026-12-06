@@ -31,6 +31,8 @@ object AdBlocker {
       "adsafeprotected.com",
       "casalemedia.com",
       "advertising.com",
+      "adtrafficquality.google",
+      "fundingchoicesmessages.google.com",
     )
 
   private val youtubeAdPathFragments =
@@ -42,6 +44,7 @@ object AdBlocker {
       "/pcs/activeview",
       "/youtubei/v1/log_event",
       "/youtubei/v1/player/ad_break",
+      "/youtubei/v1/ad_",
     )
 
   fun shouldBlock(request: WebResourceRequest): Boolean {

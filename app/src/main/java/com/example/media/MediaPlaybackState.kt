@@ -17,6 +17,7 @@ data class MediaPlaybackState(
   val isFullscreen: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
+  val adBlockStatusMessage: String? = null,
   val botCheckNoticeVisible: Boolean = false,
 ) {
   companion object {

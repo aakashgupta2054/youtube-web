@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Security
@@ -39,7 +40,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -126,21 +126,11 @@ fun TopBrowserBar(
           )
 
           Box {
-            IconButton(
+            DeveloperCodingButton(
+              containerSize = buttonContainerSize,
+              badgeSize = brandBadgeSize,
               onClick = onOpenInfo,
-              modifier =
-                Modifier
-                  .size(buttonContainerSize)
-                  .minimumInteractiveComponentSize()
-                  .testTag("info_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.cd_developer_info),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(if (isUltraCompact) 22.dp else 24.dp),
-              )
-            }
+            )
 
             DeveloperInfoPopupMenu(
               expanded = showInfoPopup,
@@ -234,21 +224,13 @@ fun AdaptiveControlRail(
             )
           }
 
-          // Bottom Developer Info Action
+          // Bottom Developer Coding Badge Action
           Box {
-            AdaptiveRailAction(
+            DeveloperCodingButton(
+              containerSize = railButtonContainerSize,
+              badgeSize = railBadgeSize,
               onClick = onOpenInfo,
-              enabled = true,
-              size = railButtonContainerSize,
-              testTag = "info_button",
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.cd_developer_info),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp),
-              )
-            }
+            )
 
             DeveloperInfoPopupMenu(
               expanded = showInfoPopup,
@@ -263,29 +245,6 @@ fun AdaptiveControlRail(
         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
       )
     }
-  }
-}
-
-@Composable
-private fun AdaptiveRailAction(
-  onClick: () -> Unit,
-  enabled: Boolean,
-  size: Dp,
-  testTag: String,
-  modifier: Modifier = Modifier,
-  content: @Composable () -> Unit,
-) {
-  Box(
-    contentAlignment = Alignment.Center,
-    modifier =
-      modifier
-        .height(size)
-        .widthIn(min = size)
-        .clip(CircleShape)
-        .clickable(enabled = enabled, onClick = onClick)
-        .testTag(testTag),
-  ) {
-    content()
   }
 }
 
@@ -322,6 +281,45 @@ private fun BrandHomeButton(
         contentDescription = stringResource(R.string.cd_home),
         tint = Color.White,
         modifier = Modifier.size(if (badgeSize <= 26.dp) 16.dp else 17.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun DeveloperCodingButton(
+  containerSize: Dp,
+  badgeSize: Dp,
+  onClick: () -> Unit,
+) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      Modifier
+        .size(containerSize)
+        .minimumInteractiveComponentSize()
+        .clip(CircleShape)
+        .clickable(onClick = onClick)
+        .testTag("info_button"),
+  ) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        Modifier
+          .size(badgeSize)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surfaceVariant)
+          .border(
+            width = 1.25.dp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+            shape = CircleShape,
+          ),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Code,
+        contentDescription = stringResource(R.string.cd_developer_info),
+        tint = Color.White,
+        modifier = Modifier.size(if (badgeSize <= 26.dp) 15.dp else 16.dp),
       )
     }
   }

@@ -73,6 +73,7 @@ class BrowserSessionManager private constructor(context: Context) {
   private var rendererRecoveryCount = 0
   private var attachedContainer: FrameLayout? = null
   private var currentWebView: BackgroundWebView? = null
+  private var clearAdNoticeRunnable: Runnable? = null
 
   private fun getOrCreateWebView(forceSoftwareLayer: Boolean = false): BackgroundWebView {
     val existing = currentWebView
@@ -178,6 +179,7 @@ class BrowserSessionManager private constructor(context: Context) {
               canGoBack = view.canGoBack(),
               canGoForward = view.canGoForward(),
               botCheckNoticeVisible = false,
+              adBlockStatusMessage = null,
             )
           }
           injectBridgeScript(view)
@@ -437,13 +439,13 @@ class BrowserSessionManager private constructor(context: Context) {
 
   fun goHome() {
     lastRecoveredBotVideoId = ""
-    _state.update { it.copy(botCheckNoticeVisible = false) }
+    _state.update { it.copy(botCheckNoticeVisible = false, adBlockStatusMessage = null) }
     loadUrl(MediaPlaybackState.DEFAULT_HOME_URL)
   }
 
   fun openYouTubeMusic() {
     lastRecoveredBotVideoId = ""
-    _state.update { it.copy(botCheckNoticeVisible = false) }
+    _state.update { it.copy(botCheckNoticeVisible = false, adBlockStatusMessage = null) }
     loadUrl(MediaPlaybackState.YOUTUBE_MUSIC_URL)
   }
 
@@ -476,6 +478,7 @@ class BrowserSessionManager private constructor(context: Context) {
 
   fun reload() {
     lastRecoveredBotVideoId = ""
+    _state.update { it.copy(adBlockStatusMessage = null) }
     mainHandler.post {
       val wv = currentWebView ?: return@post
       if (!wv.isDestroyed) wv.reload()
@@ -663,6 +666,28 @@ class BrowserSessionManager private constructor(context: Context) {
           embedUrl,
           mapOf("Referer" to "https://www.youtube.com/"),
         )
+      }
+    }
+
+    @JavascriptInterface
+    fun onAdBlockStatus(message: String?) {
+      mainHandler.post {
+        clearAdNoticeRunnable?.let { mainHandler.removeCallbacks(it) }
+        clearAdNoticeRunnable = null
+        val clean = message?.trim()?.takeIf { it.isNotEmpty() }
+        _state.update { it.copy(adBlockStatusMessage = clean) }
+        if (clean != null) {
+          val isFinishedNotice =
+            clean.contains("blocked", ignoreCase = true) && !clean.contains("blocking", ignoreCase = true)
+          val delayMs = if (isFinishedNotice) 1600L else 5500L
+          val runnable = Runnable {
+            _state.update { current ->
+              if (current.adBlockStatusMessage == clean) current.copy(adBlockStatusMessage = null) else current
+            }
+          }
+          clearAdNoticeRunnable = runnable
+          mainHandler.postDelayed(runnable, delayMs)
+        }
       }
     }
   }

@@ -25,6 +25,11 @@ object YouTubeBridgeScript {
       window.__tubeWaveSyntheticActionAt = 0;
       window.__tubeWaveWasAdPlaying = false;
       window.__tubeWaveAdEndedAt = 0;
+      window.__tubeWaveAdActiveSince = 0;
+      window.__tubeWaveAdNoticeShown = false;
+      window.__tubeWaveLastAdRecoveryKey = '';
+      window.__tubeWaveLastAdRecoveryAt = 0;
+      window.__tubeWaveLastContentTime = 0;
       window.__tubeWaveObservedVideo = null;
       window.__tubeWaveSavedMuted = null;
       window.__tubeWaveLastBotReportKey = '';
@@ -124,7 +129,30 @@ object YouTubeBridgeScript {
       document.addEventListener('click', markGesture, true);
       document.addEventListener('keydown', markGesture, true);
 
-      // 3. YouTube Ad-Stripping Helpers (ytInitialPlayerResponse, ytInitialData, fetch, XHR)
+      // 3. YouTube Ad-Stripping Helpers (ytInitialPlayerResponse, ytInitialData, JSON.parse, fetch, XHR)
+      function isAdRendererItem(item) {
+        return !!(item && typeof item === 'object' && (
+          item.adSlotRenderer ||
+          item.promotedSparklesWebRenderer ||
+          item.promotedSparklesTextSearchRenderer ||
+          item.promotedVideoRenderer ||
+          item.compactPromotedVideoRenderer ||
+          item.compactPromotedItemRenderer ||
+          item.inFeedAdLayoutRenderer ||
+          item.actionCompanionAdRenderer ||
+          item.bannerPromoRenderer ||
+          item.brandVideoSingletonRenderer ||
+          item.carouselAdRenderer ||
+          item.displayAdRenderer ||
+          item.statementBannerRenderer ||
+          item.adPlacementRenderer ||
+          item.playerBytesAdLayoutRenderer ||
+          item.instreamAdPlayerOverlayRenderer ||
+          item.linearAdSequenceRenderer ||
+          item.feedAdMetadataViewModel
+        ));
+      }
+
       function stripYouTubeAds(obj, depth) {
         if (!obj || typeof obj !== 'object') return obj;
         var d = depth || 0;
@@ -133,12 +161,7 @@ object YouTubeBridgeScript {
           if (Array.isArray(obj)) {
             for (var i = obj.length - 1; i >= 0; i--) {
               var item = obj[i];
-              if (item && typeof item === 'object' && (
-                item.adSlotRenderer ||
-                item.promotedSparklesWebRenderer ||
-                item.promotedVideoRenderer ||
-                item.inFeedAdLayoutRenderer
-              )) {
+              if (isAdRendererItem(item)) {
                 obj.splice(i, 1);
               } else {
                 stripYouTubeAds(item, d + 1);
@@ -152,6 +175,7 @@ object YouTubeBridgeScript {
           if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
           if (obj.adBreakParams) delete obj.adBreakParams;
           if (obj.playerLegacyDesktopWatchAdsRenderer) delete obj.playerLegacyDesktopWatchAdsRenderer;
+          if (obj.adInfoRenderer) delete obj.adInfoRenderer;
           if (obj.auxiliaryUi && obj.auxiliaryUi.messageRenderers && obj.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel) {
             delete obj.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel;
           }
@@ -161,11 +185,25 @@ object YouTubeBridgeScript {
             if (key === 'streamingData' || key === 'captions' || key === 'storyboards' || key === 'heartbeatParams') continue;
             var child = obj[key];
             if (child && typeof child === 'object') {
-              stripYouTubeAds(child, d + 1);
+              if (isAdRendererItem(child)) {
+                delete obj[key];
+              } else {
+                stripYouTubeAds(child, d + 1);
+              }
             }
           }
         } catch (e) {}
         return obj;
+      }
+
+      function isYouTubeAdApiUrl(urlStr) {
+        if (!urlStr) return false;
+        return urlStr.indexOf('/youtubei/v1/player') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/next') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/browse') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/search') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/get_watch') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/reel/reel_watch_sequence') !== -1;
       }
 
       function checkPlayabilityForBotWall(obj) {
@@ -183,6 +221,10 @@ object YouTubeBridgeScript {
 
       try {
         var _ytInitPlayer = window.ytInitialPlayerResponse;
+        if (window.__tubeWaveAdBlockEnabled && _ytInitPlayer && typeof _ytInitPlayer === 'object') {
+          stripYouTubeAds(_ytInitPlayer, 0);
+        }
+        checkPlayabilityForBotWall(_ytInitPlayer);
         Object.defineProperty(window, 'ytInitialPlayerResponse', {
           configurable: true,
           get: function() { return _ytInitPlayer; },
@@ -198,6 +240,9 @@ object YouTubeBridgeScript {
 
       try {
         var _ytInitData = window.ytInitialData;
+        if (window.__tubeWaveAdBlockEnabled && _ytInitData && typeof _ytInitData === 'object') {
+          stripYouTubeAds(_ytInitData, 0);
+        }
         Object.defineProperty(window, 'ytInitialData', {
           configurable: true,
           get: function() { return _ytInitData; },
@@ -210,6 +255,28 @@ object YouTubeBridgeScript {
         });
       } catch (e) {}
 
+      if (typeof JSON === 'object' && typeof JSON.parse === 'function') {
+        var origJsonParse = JSON.parse;
+        JSON.parse = function() {
+          var parsed = origJsonParse.apply(this, arguments);
+          if (window.__tubeWaveAdBlockEnabled && parsed && typeof parsed === 'object') {
+            if (
+              parsed.adPlacements ||
+              parsed.playerAds ||
+              parsed.adSlots ||
+              parsed.playerResponse ||
+              parsed.contents ||
+              parsed.onResponseReceivedActions ||
+              parsed.onResponseReceivedEndpoints ||
+              parsed.continuationContents
+            ) {
+              stripYouTubeAds(parsed, 0);
+            }
+          }
+          return parsed;
+        };
+      }
+
       if (window.fetch) {
         var origFetch = window.fetch;
         window.fetch = function(input, init) {
@@ -217,15 +284,15 @@ object YouTubeBridgeScript {
           try {
             urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
           } catch (e) {}
-          var isYtPlayerApi = urlStr.indexOf('/youtubei/v1/player') !== -1 || urlStr.indexOf('/youtubei/v1/next') !== -1;
+          var isYtApi = isYouTubeAdApiUrl(urlStr);
           return origFetch.apply(this, arguments).then(function(response) {
-            if (!isYtPlayerApi) return response;
+            if (!isYtApi) return response;
             return response.clone().text().then(function(bodyText) {
               try {
                 var parsed = JSON.parse(bodyText);
                 checkPlayabilityForBotWall(parsed);
                 if (window.__tubeWaveAdBlockEnabled) {
-                  stripYouTubeAds(parsed);
+                  stripYouTubeAds(parsed, 0);
                 }
                 var headers = new Headers(response.headers);
                 headers.delete('content-length');
@@ -249,19 +316,16 @@ object YouTubeBridgeScript {
         var origSend = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.open = function(method, url) {
           this.__tubeWaveUrl = typeof url === 'string' ? url : '';
-          return origOpen.apply(this, arguments);
-        };
-        XMLHttpRequest.prototype.send = function() {
-          var xhr = this;
-          var urlStr = xhr.__tubeWaveUrl || '';
-          if (urlStr.indexOf('/youtubei/v1/player') !== -1 || urlStr.indexOf('/youtubei/v1/next') !== -1) {
+          if (!this.__tubeWaveHooked && isYouTubeAdApiUrl(this.__tubeWaveUrl)) {
+            this.__tubeWaveHooked = true;
+            var xhr = this;
             xhr.addEventListener('readystatechange', function() {
               if (xhr.readyState === 4 && xhr.status === 200 && typeof xhr.responseText === 'string') {
                 try {
                   var parsed = JSON.parse(xhr.responseText);
                   checkPlayabilityForBotWall(parsed);
                   if (window.__tubeWaveAdBlockEnabled) {
-                    stripYouTubeAds(parsed);
+                    stripYouTubeAds(parsed, 0);
                     var cleaned = JSON.stringify(parsed);
                     Object.defineProperty(xhr, 'responseText', { configurable: true, get: function() { return cleaned; } });
                     Object.defineProperty(xhr, 'response', { configurable: true, get: function() { return cleaned; } });
@@ -270,6 +334,9 @@ object YouTubeBridgeScript {
               }
             });
           }
+          return origOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function() {
           return origSend.apply(this, arguments);
         };
       }
@@ -288,24 +355,41 @@ object YouTubeBridgeScript {
         style.id = 'tubewave-adblock-style';
         style.textContent = [
           'ytm-promoted-sparkles-web-renderer,',
+          'ytm-promoted-sparkles-text-search-renderer,',
           'ytm-promoted-video-renderer,',
           'ytm-companion-slot-renderer,',
+          'ytm-ad-slot-renderer,',
+          'ytm-in-feed-ad-layout-renderer,',
           'ytd-ad-slot-renderer,',
           'ad-slot-renderer,',
           'ytd-in-feed-ad-layout-renderer,',
+          'ytd-promoted-sparkles-web-renderer,',
+          'ytd-display-ad-renderer,',
+          'ytd-action-companion-ad-renderer,',
+          'ytd-companion-slot-renderer,',
           'ytd-banner-promo-renderer,',
           'ytd-statement-banner-renderer,',
           'ytd-enforcement-message-view-model,',
           'ytm-mealbar-promo-renderer,',
+          'ytmusic-mealbar-promo-renderer,',
           '#masthead-ad,',
           '#player-ads,',
           '.ytp-ad-module,',
           '.ytp-ad-overlay-container,',
           '.ytp-ad-text-overlay,',
+          '.ytp-ad-player-overlay,',
+          '.ytp-ad-player-overlay-instream-info,',
+          '.ytp-ad-survey-player-overlay,',
           '.ytp-ad-player-overlay-layout {',
           '  display: none !important;',
           '  visibility: hidden !important;',
           '  height: 0 !important;',
+          '}',
+          '#movie_player.ad-showing video,',
+          '#movie_player.ad-interrupting video,',
+          '.html5-video-player.ad-showing video,',
+          '.html5-video-player.ad-interrupting video {',
+          '  opacity: 0 !important;',
           '}'
         ].join('\n');
         parent.appendChild(style);
@@ -377,6 +461,40 @@ object YouTubeBridgeScript {
         });
       }
 
+      function notifyAdBlockStatus(msg) {
+        if (!isTopFrame) return;
+        try {
+          if (window.AndroidMediaBridge && window.AndroidMediaBridge.onAdBlockStatus) {
+            window.AndroidMediaBridge.onAdBlockStatus(msg || '');
+          }
+        } catch (e) {}
+      }
+
+      function forceRecoverFromStubbornAd() {
+        var now = Date.now();
+        var vid = extractVideoId(location.href);
+        if (!vid) return;
+        if (window.__tubeWaveLastAdRecoveryKey === vid && now - window.__tubeWaveLastAdRecoveryAt < 8000) {
+          return;
+        }
+        window.__tubeWaveLastAdRecoveryKey = vid;
+        window.__tubeWaveLastAdRecoveryAt = now;
+        try {
+          var player = document.getElementById('movie_player');
+          if (player && typeof player.loadVideoById === 'function') {
+            if (typeof player.cancelPlayback === 'function') {
+              try { player.cancelPlayback(); } catch (e) {}
+            }
+            var resumeSec = window.__tubeWaveLastContentTime > 1 ? Math.floor(window.__tubeWaveLastContentTime) : 0;
+            player.loadVideoById(vid, resumeSec);
+            return;
+          }
+        } catch (e) {}
+        try {
+          location.replace(location.href);
+        } catch (e) {}
+      }
+
       function handleActiveAdsAndPrompts() {
         if (!window.__tubeWaveAdBlockEnabled) return;
         window.__tubeWaveApplyAdBlockStyle();
@@ -385,8 +503,12 @@ object YouTubeBridgeScript {
         var isAdPlaying = isAdCurrentlyPlaying();
         var video = document.querySelector('video');
         if (isAdPlaying) {
+          var now = Date.now();
+          if (window.__tubeWaveAdActiveSince === 0) {
+            window.__tubeWaveAdActiveSince = now;
+          }
           window.__tubeWaveWasAdPlaying = true;
-          window.__tubeWaveAdEndedAt = Date.now();
+          window.__tubeWaveAdEndedAt = now;
           window.__tubeWaveUserPaused = false;
           window.__tubeWaveNativePaused = false;
           if (video) {
@@ -394,19 +516,43 @@ object YouTubeBridgeScript {
               window.__tubeWaveSavedMuted = video.muted;
             }
             video.muted = true;
-            if (isFinite(video.duration) && video.duration > 0.25 && video.currentTime < video.duration - 0.1) {
+            try {
+              if (video.playbackRate < 8.0) video.playbackRate = 16.0;
+            } catch (e) {}
+            if (isFinite(video.duration) && video.duration > 0.15 && video.currentTime < video.duration - 0.08) {
               try { video.currentTime = video.duration; } catch (e) {}
             }
           }
-          var skipButtons = document.querySelectorAll('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, button[class*="skip"]');
+          var skipButtons = document.querySelectorAll('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button, button[class*="skip"]');
           for (var i = 0; i < skipButtons.length; i++) {
-            window.__tubeWaveSyntheticActionAt = Date.now();
+            window.__tubeWaveSyntheticActionAt = now;
             try { skipButtons[i].click(); } catch (e) {}
           }
+          var adElapsed = now - window.__tubeWaveAdActiveSince;
+          if (adElapsed >= 120 && !window.__tubeWaveAdNoticeShown) {
+            window.__tubeWaveAdNoticeShown = true;
+            notifyAdBlockStatus('Blocking advertisement...');
+          }
+          if (adElapsed >= 2200) {
+            forceRecoverFromStubbornAd();
+          }
         } else {
-          if (video && window.__tubeWaveSavedMuted !== null) {
-            video.muted = window.__tubeWaveSavedMuted;
-            window.__tubeWaveSavedMuted = null;
+          window.__tubeWaveAdActiveSince = 0;
+          if (video) {
+            if (!isYouTubeFeedPreviewPage() && isFinite(video.currentTime) && video.currentTime > 0 && !video.paused) {
+              window.__tubeWaveLastContentTime = video.currentTime;
+            }
+            if (window.__tubeWaveSavedMuted !== null) {
+              video.muted = window.__tubeWaveSavedMuted;
+              window.__tubeWaveSavedMuted = null;
+            }
+            if (video.playbackRate > 2.5) {
+              try { video.playbackRate = 1.0; } catch (e) {}
+            }
+          }
+          if (window.__tubeWaveAdNoticeShown) {
+            window.__tubeWaveAdNoticeShown = false;
+            notifyAdBlockStatus('Advertisement blocked');
           }
           if (window.__tubeWaveWasAdPlaying) {
             window.__tubeWaveWasAdPlaying = false;
@@ -627,6 +773,7 @@ object YouTubeBridgeScript {
       }
       if (isTopFrame) {
         setInterval(scanMedia, 500);
+        setInterval(handleActiveAdsAndPrompts, 150);
       }
 
       window.__tubeWaveSetAdBlockEnabled = function(enabled) {

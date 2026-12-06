@@ -10,11 +10,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,9 +27,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +46,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -48,6 +66,7 @@ import com.example.ui.components.BotCheckNoticeBanner
 import com.example.ui.components.JsBridgeDialog
 import com.example.ui.components.NotificationPermissionBanner
 import com.example.ui.components.TopBrowserBar
+import com.example.ui.theme.CrimsonPrimary
 
 @Composable
 fun BrowserScreen(
@@ -189,6 +208,13 @@ fun BrowserScreen(
               keepScreenOn = state.keepScreenOn,
               modifier = Modifier.fillMaxSize(),
             )
+            AdBlockStatusPill(
+              message = state.adBlockStatusMessage,
+              modifier =
+                Modifier
+                  .align(Alignment.TopCenter)
+                  .padding(top = 10.dp, start = 12.dp, end = 12.dp),
+            )
           }
         }
       }
@@ -244,6 +270,13 @@ fun BrowserScreen(
             browserManager = browserManager,
             keepScreenOn = state.keepScreenOn,
             modifier = Modifier.fillMaxSize(),
+          )
+          AdBlockStatusPill(
+            message = state.adBlockStatusMessage,
+            modifier =
+              Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 10.dp, start = 12.dp, end = 12.dp),
           )
         }
       }
@@ -311,4 +344,54 @@ private fun WebViewHost(
     update = { view -> view.keepScreenOn = keepScreenOn },
     modifier = modifier,
   )
+}
+
+@Composable
+private fun AdBlockStatusPill(
+  message: String?,
+  modifier: Modifier = Modifier,
+) {
+  AnimatedVisibility(
+    visible = !message.isNullOrBlank(),
+    enter = fadeIn(),
+    exit = fadeOut(),
+    modifier = modifier,
+  ) {
+    Surface(
+      shape = RoundedCornerShape(999.dp),
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+      tonalElevation = 6.dp,
+      shadowElevation = 6.dp,
+      modifier =
+        Modifier
+          .border(
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(999.dp),
+          )
+          .testTag("ad_block_status_pill"),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Shield,
+          contentDescription = null,
+          tint = CrimsonPrimary,
+          modifier = Modifier.size(15.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = message.orEmpty(),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
 }

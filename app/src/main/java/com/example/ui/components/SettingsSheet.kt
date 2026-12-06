@@ -41,6 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.JsDialogRequest
 import com.example.ui.theme.CrimsonPrimary
@@ -79,14 +80,24 @@ fun DeveloperInfoPopupMenu(
           modifier = Modifier.size(15.dp),
         )
         Spacer(modifier = Modifier.width(7.dp))
-        Text(
-          text = "Aakash Gupta",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.SemiBold,
-          color = primaryTextColor,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Column {
+          Text(
+            text = "Aakash Gupta",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = primaryTextColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "Developer",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            color = secondaryTextColor,
+            maxLines = 1,
+          )
+        }
       }
 
       HorizontalDivider(color = dividerColor, thickness = 0.75.dp)
