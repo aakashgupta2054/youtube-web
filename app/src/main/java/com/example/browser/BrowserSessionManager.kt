@@ -5,7 +5,6 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.MutableContextWrapper
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -29,7 +28,6 @@ import androidx.core.content.ContextCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.example.data.AppThemeMode
 import com.example.data.BrowserPreferences
 import com.example.media.MediaPlaybackState
 import com.example.service.MediaPlaybackService
@@ -59,14 +57,7 @@ class BrowserSessionManager private constructor(context: Context) {
   private val preferences = BrowserPreferences(appContext)
   private val contextWrapper = MutableContextWrapper(appContext)
 
-  private var lastKnownSystemDark: Boolean = isNightModeActive(appContext)
-  private val _state =
-    MutableStateFlow(
-      MediaPlaybackState(
-        themeMode = AppThemeMode.SYSTEM,
-        darkMode = lastKnownSystemDark,
-      ),
-    )
+  private val _state = MutableStateFlow(MediaPlaybackState())
   val state: StateFlow<MediaPlaybackState> = _state.asStateFlow()
 
   private val _customFullscreenView = MutableStateFlow<View?>(null)
@@ -92,29 +83,21 @@ class BrowserSessionManager private constructor(context: Context) {
   }
 
   init {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      try {
+        val uiModeManager = appContext.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiModeManager?.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
+      } catch (_: Exception) {}
+    }
     scope.launch {
       preferences.settingsFlow.collect { settings ->
-        applyNightModeOverlay(settings.themeMode)
-        val resolvedDark = resolveDarkMode(settings.themeMode)
-        val previousDark = _state.value.darkMode
         _state.update {
           it.copy(
             keepScreenOn = settings.keepScreenOn,
             adBlockEnabled = settings.adBlockEnabled,
-            themeMode = settings.themeMode,
-            darkMode = resolvedDark,
           )
         }
         applyAdBlockSetting(settings.adBlockEnabled)
-        applyDarkModeSetting(settings.themeMode, resolvedDark)
-        if (hasLoadedInitialUrl && resolvedDark != previousDark) {
-          mainHandler.post {
-            val wv = currentWebView
-            if (wv != null && !wv.isDestroyed) {
-              wv.reload()
-            }
-          }
-        }
       }
     }
   }
@@ -130,7 +113,6 @@ class BrowserSessionManager private constructor(context: Context) {
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(wv, true)
-    syncYouTubeThemeCookie(_state.value.darkMode)
 
     val chromeVersion =
       try {
@@ -162,14 +144,12 @@ class BrowserSessionManager private constructor(context: Context) {
     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
       WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet())
     }
-    applyWebViewDarkMode(wv, _state.value.darkMode)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
       WebViewCompat.addDocumentStartJavaScript(
         wv,
         YouTubeBridgeScript.buildInitScript(
           adBlockEnabled = _state.value.adBlockEnabled,
-          darkMode = _state.value.darkMode,
         ),
         setOf("*"),
       )
@@ -390,15 +370,10 @@ class BrowserSessionManager private constructor(context: Context) {
   private fun injectBridgeScript(view: WebView) {
     if ((view as? BackgroundWebView)?.isDestroyed == true) return
     val adBlockEnabled = _state.value.adBlockEnabled
-    val darkMode = _state.value.darkMode
-    val script = YouTubeBridgeScript.buildInitScript(adBlockEnabled, darkMode)
+    val script = YouTubeBridgeScript.buildInitScript(adBlockEnabled)
     view.evaluateJavascript(script, null)
     view.evaluateJavascript(
       "window.__tubeWaveSetAdBlockEnabled && window.__tubeWaveSetAdBlockEnabled($adBlockEnabled);",
-      null,
-    )
-    view.evaluateJavascript(
-      "window.__tubeWaveSetDarkMode && window.__tubeWaveSetDarkMode($darkMode);",
       null,
     )
   }
@@ -619,126 +594,6 @@ class BrowserSessionManager private constructor(context: Context) {
     scope.launch { preferences.setKeepScreenOn(enabled) }
   }
 
-  fun setThemeMode(mode: AppThemeMode) {
-    val previousDark = _state.value.darkMode
-    applyNightModeOverlay(mode)
-    val resolvedDark = resolveDarkMode(mode)
-    _state.update { it.copy(themeMode = mode, darkMode = resolvedDark) }
-    scope.launch { preferences.setThemeMode(mode) }
-    applyDarkModeSetting(mode, resolvedDark)
-    if (resolvedDark != previousDark && hasLoadedInitialUrl) {
-      mainHandler.post {
-        val wv = currentWebView ?: return@post
-        if (!wv.isDestroyed) {
-          wv.reload()
-        }
-      }
-    }
-  }
-
-  fun onSystemDarkModeChanged(systemDark: Boolean) {
-    lastKnownSystemDark = systemDark
-    if (_state.value.themeMode != AppThemeMode.SYSTEM) return
-    val previousDark = _state.value.darkMode
-    if (previousDark == systemDark) return
-    _state.update { it.copy(darkMode = systemDark) }
-    applyDarkModeSetting(AppThemeMode.SYSTEM, systemDark)
-    if (hasLoadedInitialUrl) {
-      mainHandler.post {
-        val wv = currentWebView ?: return@post
-        if (!wv.isDestroyed) {
-          wv.reload()
-        }
-      }
-    }
-  }
-
-  private fun resolveDarkMode(mode: AppThemeMode): Boolean {
-    return when (mode) {
-      AppThemeMode.SYSTEM -> lastKnownSystemDark
-      AppThemeMode.LIGHT -> false
-      AppThemeMode.DARK -> true
-    }
-  }
-
-  private fun applyNightModeOverlay(mode: AppThemeMode) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      try {
-        val uiModeManager = appContext.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-        val targetNightMode =
-          when (mode) {
-            AppThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
-            AppThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-            AppThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
-          }
-        uiModeManager?.setApplicationNightMode(targetNightMode)
-        if (mode == AppThemeMode.SYSTEM) {
-          lastKnownSystemDark = isNightModeActive(appContext)
-        }
-      } catch (_: Exception) {}
-    }
-  }
-
-  private fun applyDarkModeSetting(mode: AppThemeMode, effectiveDark: Boolean) {
-    applyNightModeOverlay(mode)
-    syncYouTubeThemeCookie(effectiveDark)
-    mainHandler.post {
-      val wv = currentWebView ?: return@post
-      if (!wv.isDestroyed) {
-        applyWebViewDarkMode(wv, effectiveDark)
-        wv.evaluateJavascript(
-          "window.__tubeWaveSetDarkMode && window.__tubeWaveSetDarkMode($effectiveDark);",
-          null,
-        )
-      }
-    }
-  }
-
-  private fun syncYouTubeThemeCookie(darkMode: Boolean) {
-    try {
-      val cm = CookieManager.getInstance()
-      val existing = cm.getCookie("https://m.youtube.com") ?: ""
-      val prefRaw =
-        existing
-          .split(";")
-          .map { it.trim() }
-          .firstOrNull { it.startsWith("PREF=") }
-          ?.removePrefix("PREF=")
-          ?: ""
-      val params =
-        prefRaw
-          .split("&")
-          .filter { it.isNotBlank() && !it.startsWith("f6=") }
-          .toMutableList()
-      params.add(if (darkMode) "f6=400" else "f6=80000")
-      val newPref = params.joinToString("&")
-      val domains =
-        listOf(
-          "https://m.youtube.com",
-          "https://www.youtube.com",
-          "https://music.youtube.com",
-        )
-      for (domain in domains) {
-        cm.setCookie(domain, "PREF=$newPref; Domain=.youtube.com; Path=/; Secure")
-      }
-      cm.flush()
-    } catch (_: Exception) {}
-  }
-
-  @Suppress("DEPRECATION")
-  private fun applyWebViewDarkMode(wv: WebView, enabled: Boolean) {
-    try {
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-        WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, enabled)
-      } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-        WebSettingsCompat.setForceDark(
-          wv.settings,
-          if (enabled) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
-        )
-      }
-    } catch (_: Exception) {}
-  }
-
   fun dismissJsDialog(confirmed: Boolean, promptInput: String = "") {
     val dialog = _jsDialog.value ?: return
     if (dialog.isPrompt) {
@@ -750,9 +605,6 @@ class BrowserSessionManager private constructor(context: Context) {
   }
 
   private inner class AndroidMediaBridge {
-    @JavascriptInterface
-    fun isDarkMode(): Boolean = _state.value.darkMode
-
     @JavascriptInterface
     fun isAdBlockEnabled(): Boolean = _state.value.adBlockEnabled
 
@@ -817,11 +669,6 @@ class BrowserSessionManager private constructor(context: Context) {
 
   companion object {
     private const val MAX_RENDERER_RECOVERIES = 3
-
-    private fun isNightModeActive(context: Context): Boolean {
-      val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-      return nightMask == Configuration.UI_MODE_NIGHT_YES
-    }
 
     private fun isEmulatorEnvironment(): Boolean {
       val fingerprint = Build.FINGERPRINT.lowercase()

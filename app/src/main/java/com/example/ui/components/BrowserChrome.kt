@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,13 +29,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -65,22 +62,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.media.MediaPlaybackState
-import com.example.ui.theme.CoralSecondary
 import com.example.ui.theme.CrimsonPrimary
+import com.example.ui.theme.YouTubeRed
 
 @Composable
 fun TopBrowserBar(
   state: MediaPlaybackState,
   isUltraCompact: Boolean,
+  showInfoPopup: Boolean,
   onHomeClick: () -> Unit,
   onYouTubeMusicClick: () -> Unit,
-  onOpenOptions: () -> Unit,
+  onOpenInfo: () -> Unit,
+  onDismissInfo: () -> Unit,
 ) {
   val isMusicMode = state.currentUrl.contains("music.youtube.com", ignoreCase = true)
   val animatedProgress by animateFloatAsState(
     targetValue = if (state.isLoading && state.loadProgress in 1..99) state.loadProgress / 100f else 0f,
     label = "top_load_progress",
   )
+  val buttonContainerSize = if (isUltraCompact) 42.dp else 46.dp
+  val brandBadgeSize = if (isUltraCompact) 26.dp else 28.dp
 
   Surface(
     color = MaterialTheme.colorScheme.surface,
@@ -101,12 +102,13 @@ fun TopBrowserBar(
             .fillMaxWidth()
             .padding(
               horizontal = if (isUltraCompact) 10.dp else 14.dp,
-              vertical = if (isUltraCompact) 5.dp else 7.dp,
+              vertical = if (isUltraCompact) 4.dp else 6.dp,
             ),
       ) {
         BrandHomeButton(
           isMusicMode = isMusicMode,
-          size = if (isUltraCompact) 36.dp else 40.dp,
+          containerSize = buttonContainerSize,
+          badgeSize = brandBadgeSize,
           onHomeClick = onHomeClick,
           onYouTubeMusicClick = onYouTubeMusicClick,
         )
@@ -117,23 +119,32 @@ fun TopBrowserBar(
         ) {
           PlatformLogoSwitcher(
             isMusicMode = isMusicMode,
-            size = if (isUltraCompact) 42.dp else 46.dp,
+            containerSize = buttonContainerSize,
+            musicBadgeSize = brandBadgeSize,
             onSwitchToYouTube = onHomeClick,
             onSwitchToYouTubeMusic = onYouTubeMusicClick,
           )
 
-          IconButton(
-            onClick = onOpenOptions,
-            modifier =
-              Modifier
-                .size(if (isUltraCompact) 42.dp else 44.dp)
-                .minimumInteractiveComponentSize()
-                .testTag("options_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Tune,
-              contentDescription = stringResource(R.string.cd_more_options),
-              tint = MaterialTheme.colorScheme.onSurface,
+          Box {
+            IconButton(
+              onClick = onOpenInfo,
+              modifier =
+                Modifier
+                  .size(buttonContainerSize)
+                  .minimumInteractiveComponentSize()
+                  .testTag("info_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.cd_developer_info),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(if (isUltraCompact) 22.dp else 24.dp),
+              )
+            }
+
+            DeveloperInfoPopupMenu(
+              expanded = showInfoPopup,
+              onDismiss = onDismissInfo,
             )
           }
         }
@@ -160,9 +171,11 @@ fun TopBrowserBar(
 fun AdaptiveControlRail(
   state: MediaPlaybackState,
   isExpandedTablet: Boolean,
+  showInfoPopup: Boolean,
   onHomeClick: () -> Unit,
   onYouTubeMusicClick: () -> Unit,
-  onOpenOptions: () -> Unit,
+  onOpenInfo: () -> Unit,
+  onDismissInfo: () -> Unit,
 ) {
   val isMusicMode = state.currentUrl.contains("music.youtube.com", ignoreCase = true)
   val railWidth = if (isExpandedTablet) 76.dp else 66.dp
@@ -186,6 +199,8 @@ fun AdaptiveControlRail(
       ) {
         val compactHeight = maxHeight < 420.dp
         val outerVerticalPadding = if (compactHeight) 8.dp else 14.dp
+        val railButtonContainerSize = if (compactHeight) 40.dp else 46.dp
+        val railBadgeSize = if (compactHeight) 26.dp else 28.dp
 
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,38 +212,47 @@ fun AdaptiveControlRail(
               .verticalScroll(rememberScrollState())
               .padding(vertical = outerVerticalPadding, horizontal = 6.dp),
         ) {
-          // Top Brand + Opposite Platform Original Logo Switcher
+          // Top Home + Opposite Platform Original Logo Switcher
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compactHeight) 10.dp else 14.dp),
           ) {
             BrandHomeButton(
               isMusicMode = isMusicMode,
-              size = if (compactHeight) 36.dp else 40.dp,
+              containerSize = railButtonContainerSize,
+              badgeSize = railBadgeSize,
               onHomeClick = onHomeClick,
               onYouTubeMusicClick = onYouTubeMusicClick,
             )
 
             PlatformLogoSwitcher(
               isMusicMode = isMusicMode,
-              size = if (compactHeight) 40.dp else 46.dp,
+              containerSize = railButtonContainerSize,
+              musicBadgeSize = railBadgeSize,
               onSwitchToYouTube = onHomeClick,
               onSwitchToYouTubeMusic = onYouTubeMusicClick,
             )
           }
 
-          // Bottom Settings Action
-          AdaptiveRailAction(
-            onClick = onOpenOptions,
-            enabled = true,
-            size = if (compactHeight) 40.dp else 44.dp,
-            testTag = "options_button",
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Tune,
-              contentDescription = stringResource(R.string.cd_more_options),
-              tint = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(22.dp),
+          // Bottom Developer Info Action
+          Box {
+            AdaptiveRailAction(
+              onClick = onOpenInfo,
+              enabled = true,
+              size = railButtonContainerSize,
+              testTag = "info_button",
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = stringResource(R.string.cd_developer_info),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+              )
+            }
+
+            DeveloperInfoPopupMenu(
+              expanded = showInfoPopup,
+              onDismiss = onDismissInfo,
             )
           }
         }
@@ -268,7 +292,8 @@ private fun AdaptiveRailAction(
 @Composable
 private fun BrandHomeButton(
   isMusicMode: Boolean,
-  size: Dp,
+  containerSize: Dp,
+  badgeSize: Dp,
   onHomeClick: () -> Unit,
   onYouTubeMusicClick: () -> Unit,
 ) {
@@ -276,35 +301,37 @@ private fun BrandHomeButton(
     contentAlignment = Alignment.Center,
     modifier =
       Modifier
-        .size(size)
+        .size(containerSize)
         .minimumInteractiveComponentSize()
-        .clip(RoundedCornerShape(12.dp))
-        .background(
-          Brush.linearGradient(listOf(CrimsonPrimary, CoralSecondary)),
-        )
-        .border(
-          width = 0.75.dp,
-          color = Color.White.copy(alpha = 0.22f),
-          shape = RoundedCornerShape(12.dp),
-        )
+        .clip(CircleShape)
         .clickable {
           if (isMusicMode) onYouTubeMusicClick() else onHomeClick()
         }
         .testTag("home_button"),
   ) {
-    Icon(
-      imageVector = Icons.Rounded.Home,
-      contentDescription = stringResource(R.string.cd_home),
-      tint = Color.White,
-      modifier = Modifier.size(if (size < 38.dp) 18.dp else 20.dp),
-    )
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier =
+        Modifier
+          .size(badgeSize)
+          .clip(CircleShape)
+          .background(YouTubeRed),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Home,
+        contentDescription = stringResource(R.string.cd_home),
+        tint = Color.White,
+        modifier = Modifier.size(if (badgeSize <= 26.dp) 16.dp else 17.dp),
+      )
+    }
   }
 }
 
 @Composable
 private fun PlatformLogoSwitcher(
   isMusicMode: Boolean,
-  size: Dp,
+  containerSize: Dp,
+  musicBadgeSize: Dp,
   onSwitchToYouTube: () -> Unit,
   onSwitchToYouTubeMusic: () -> Unit,
 ) {
@@ -312,7 +339,7 @@ private fun PlatformLogoSwitcher(
     contentAlignment = Alignment.Center,
     modifier =
       Modifier
-        .size(size)
+        .size(containerSize)
         .minimumInteractiveComponentSize()
         .clip(CircleShape)
         .clickable {
@@ -330,14 +357,17 @@ private fun PlatformLogoSwitcher(
           painter = painterResource(R.drawable.ic_youtube_logo),
           contentDescription = "Switch to YouTube",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.width(34.dp).height(24.dp),
+          modifier =
+            Modifier
+              .width(if (musicBadgeSize <= 26.dp) 32.dp else 34.dp)
+              .height(if (musicBadgeSize <= 26.dp) 22.dp else 24.dp),
         )
       } else {
         Image(
           painter = painterResource(R.drawable.ic_youtube_music_logo),
           contentDescription = "Switch to YouTube Music",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.size(28.dp),
+          modifier = Modifier.size(musicBadgeSize),
         )
       }
     }

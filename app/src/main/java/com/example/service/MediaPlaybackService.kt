@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
@@ -104,6 +105,12 @@ class MediaPlaybackService : Service() {
               browserManager.pause()
               stopMediaService()
             }
+
+            override fun onCustomAction(action: String?, extras: Bundle?) {
+              if (action == ACTION_RELOAD) {
+                browserManager.reload()
+              }
+            }
           }
         )
         isActive = true
@@ -142,6 +149,9 @@ class MediaPlaybackService : Service() {
       }
       ACTION_NEXT -> {
         browserManager.next()
+      }
+      ACTION_RELOAD -> {
+        browserManager.reload()
       }
       ACTION_STOP -> {
         browserManager.pause()
@@ -195,6 +205,7 @@ class MediaPlaybackService : Service() {
     val prevIntent = serviceActionPendingIntent(ACTION_PREVIOUS, 101)
     val playPauseIntent = serviceActionPendingIntent(ACTION_PLAY_PAUSE, 102)
     val nextIntent = serviceActionPendingIntent(ACTION_NEXT, 103)
+    val reloadIntent = serviceActionPendingIntent(ACTION_RELOAD, 105)
     val stopIntent = serviceActionPendingIntent(ACTION_STOP, 104)
 
     val playPauseIcon =
@@ -245,6 +256,14 @@ class MediaPlaybackService : Service() {
           )
           .build()
       )
+      .addAction(
+        NotificationCompat.Action.Builder(
+            R.drawable.ic_notif_reload,
+            getString(R.string.action_reload),
+            reloadIntent,
+          )
+          .build()
+      )
       .setStyle(
         MediaStyle()
           .setMediaSession(mediaSession.sessionToken)
@@ -278,9 +297,18 @@ class MediaPlaybackService : Service() {
         PlaybackStateCompat.ACTION_SEEK_TO or
         PlaybackStateCompat.ACTION_STOP
 
+    val reloadCustomAction =
+      PlaybackStateCompat.CustomAction.Builder(
+          ACTION_RELOAD,
+          getString(R.string.action_reload),
+          R.drawable.ic_notif_reload,
+        )
+        .build()
+
     val playbackState =
       PlaybackStateCompat.Builder()
         .setActions(actions)
+        .addCustomAction(reloadCustomAction)
         .setState(playbackStateCode, state.currentPositionMs, if (state.isPlaying) 1.0f else 0.0f)
         .build()
     mediaSession.setPlaybackState(playbackState)
@@ -388,6 +416,7 @@ class MediaPlaybackService : Service() {
     const val ACTION_PLAY = "com.example.action.PLAY"
     const val ACTION_PAUSE = "com.example.action.PAUSE"
     const val ACTION_NEXT = "com.example.action.NEXT"
+    const val ACTION_RELOAD = "com.example.action.RELOAD"
     const val ACTION_STOP = "com.example.action.STOP"
   }
 }

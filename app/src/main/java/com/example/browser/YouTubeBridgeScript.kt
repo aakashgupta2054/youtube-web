@@ -2,26 +2,19 @@ package com.example.browser
 
 object YouTubeBridgeScript {
 
-  fun buildInitScript(adBlockEnabled: Boolean, darkMode: Boolean = true): String =
+  fun buildInitScript(adBlockEnabled: Boolean): String =
     """
     (function() {
       var initialAdBlock = $adBlockEnabled;
-      var initialDark = $darkMode;
       try {
-        if (window.AndroidMediaBridge) {
-          if (typeof window.AndroidMediaBridge.isAdBlockEnabled === 'function') {
-            initialAdBlock = !!window.AndroidMediaBridge.isAdBlockEnabled();
-          }
-          if (typeof window.AndroidMediaBridge.isDarkMode === 'function') {
-            initialDark = !!window.AndroidMediaBridge.isDarkMode();
-          }
+        if (window.AndroidMediaBridge && typeof window.AndroidMediaBridge.isAdBlockEnabled === 'function') {
+          initialAdBlock = !!window.AndroidMediaBridge.isAdBlockEnabled();
         }
       } catch (e) {}
       window.__tubeWaveAdBlockEnabled = initialAdBlock;
-      window.__tubeWaveDarkMode = initialDark;
       if (window.__tubeWaveInstalled) {
         if (window.__tubeWaveApplyAdBlockStyle) window.__tubeWaveApplyAdBlockStyle();
-        if (window.__tubeWaveSetDarkMode) window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
+        if (window.__tubeWaveApplyResponsiveStyle) window.__tubeWaveApplyResponsiveStyle();
         return;
       }
       window.__tubeWaveInstalled = true;
@@ -42,93 +35,29 @@ object YouTubeBridgeScript {
         isTopFrame = false;
       }
 
-      // 0. Sync prefers-color-scheme & YouTube dark/light theme
-      var themeListeners = [];
-      if (typeof window.matchMedia === 'function') {
-        var origMatchMedia = window.matchMedia.bind(window);
-        window.matchMedia = function(query) {
-          var q = String(query || '').toLowerCase();
-          var isDarkQuery = q.indexOf('prefers-color-scheme') !== -1 && q.indexOf('dark') !== -1;
-          var isLightQuery = q.indexOf('prefers-color-scheme') !== -1 && q.indexOf('light') !== -1;
-          if (!isDarkQuery && !isLightQuery) {
-            return origMatchMedia(query);
-          }
-          var mql = {
-            media: query,
-            onchange: null,
-            get matches() {
-              return isDarkQuery ? !!window.__tubeWaveDarkMode : !window.__tubeWaveDarkMode;
-            },
-            addListener: function(cb) { if (typeof cb === 'function') themeListeners.push({ mql: mql, cb: cb }); },
-            removeListener: function(cb) { themeListeners = themeListeners.filter(function(x) { return x.cb !== cb; }); },
-            addEventListener: function(type, cb) { if (type === 'change' && typeof cb === 'function') themeListeners.push({ mql: mql, cb: cb }); },
-            removeEventListener: function(type, cb) { if (type === 'change') themeListeners = themeListeners.filter(function(x) { return x.cb !== cb; }); },
-            dispatchEvent: function() { return true; }
-          };
-          return mql;
-        };
-      }
-
-      window.__tubeWaveApplyYtMusicTheme = function() {
-        var existing = document.getElementById('tubewave-ytm-light-style');
-        var isYtMusic = false;
+      // 0. Responsive viewport safeguard for YouTube & YouTube Music
+      window.__tubeWaveApplyResponsiveStyle = function() {
         try {
-          isYtMusic = (location.hostname || '').toLowerCase().indexOf('music.youtube.com') !== -1;
-        } catch (e) {}
-        if (!isYtMusic || window.__tubeWaveDarkMode) {
-          if (existing) existing.remove();
-          return;
-        }
-        if (existing) return;
-        var parent = document.head || document.documentElement;
-        if (!parent) return;
-        var style = document.createElement('style');
-        style.id = 'tubewave-ytm-light-style';
-        style.textContent = [
-          'html {',
-          '  filter: invert(1) hue-rotate(180deg) !important;',
-          '  background-color: #ffffff !important;',
-          '}',
-          'img, video, canvas, .ytp-cued-thumbnail-overlay-image {',
-          '  filter: invert(1) hue-rotate(180deg) !important;',
-          '}',
-          'ytmusic-app, ytmusic-app-layout {',
-          '  background-color: #030303 !important;',
-          '}'
-        ].join('\n');
-        parent.appendChild(style);
-      };
-
-      window.__tubeWaveSetDarkMode = function(enabled) {
-        window.__tubeWaveDarkMode = !!enabled;
-        try {
-          var root = document.documentElement;
-          if (root) {
-            root.style.colorScheme = window.__tubeWaveDarkMode ? 'dark' : 'light';
-            if (window.__tubeWaveDarkMode) {
-              root.setAttribute('dark', '');
-            } else {
-              root.removeAttribute('dark');
-            }
-          }
-          var ytApps = document.querySelectorAll('ytd-app, ytm-app, ytmusic-app');
-          for (var i = 0; i < ytApps.length; i++) {
-            if (window.__tubeWaveDarkMode) {
-              ytApps[i].setAttribute('dark', '');
-            } else {
-              ytApps[i].removeAttribute('dark');
-            }
-          }
-          window.__tubeWaveApplyYtMusicTheme();
-          for (var j = 0; j < themeListeners.length; j++) {
-            try {
-              var entry = themeListeners[j];
-              entry.cb({ matches: entry.mql.matches, media: entry.mql.media });
-            } catch (e) {}
-          }
+          var oldYtm = document.getElementById('tubewave-ytm-light-style');
+          if (oldYtm) oldYtm.remove();
+          if (document.getElementById('tubewave-responsive-style')) return;
+          var parent = document.head || document.documentElement;
+          if (!parent) return;
+          var style = document.createElement('style');
+          style.id = 'tubewave-responsive-style';
+          style.textContent = [
+            'html, body {',
+            '  max-width: 100vw !important;',
+            '  overflow-x: clip !important;',
+            '}',
+            'ytm-app, ytmusic-app {',
+            '  max-width: 100% !important;',
+            '}'
+          ].join('\n');
+          parent.appendChild(style);
         } catch (e) {}
       };
-      window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
+      window.__tubeWaveApplyResponsiveStyle();
 
       // 1. Reduce WebView/automation fingerprints
       try {
@@ -666,7 +595,7 @@ object YouTubeBridgeScript {
 
       function scanMedia() {
         handleActiveAdsAndPrompts();
-        if (window.__tubeWaveApplyYtMusicTheme) window.__tubeWaveApplyYtMusicTheme();
+        if (window.__tubeWaveApplyResponsiveStyle) window.__tubeWaveApplyResponsiveStyle();
         if (!isTopFrame) return;
         var media = findActiveMedia();
         if (media && media !== window.__tubeWaveObservedVideo) {
@@ -685,12 +614,12 @@ object YouTubeBridgeScript {
         }
       });
       if (document.documentElement) {
-        window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
+        window.__tubeWaveApplyResponsiveStyle();
         observer.observe(document.documentElement, { childList: true, subtree: true });
       } else {
         document.addEventListener('DOMContentLoaded', function() {
           window.__tubeWaveApplyAdBlockStyle();
-          window.__tubeWaveSetDarkMode(window.__tubeWaveDarkMode);
+          window.__tubeWaveApplyResponsiveStyle();
           if (document.documentElement) {
             observer.observe(document.documentElement, { childList: true, subtree: true });
           }

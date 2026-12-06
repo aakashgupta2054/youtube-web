@@ -9,7 +9,8 @@ val ObsidianSurfaceHigh = Color(0xFF191C28)
 val ObsidianSurfaceHighest = Color(0xFF232738)
 val ObsidianOutline = Color(0xFF2D3347)
 
-// Brand Accents — American Modern Crimson
+// Brand Accents — American Modern Crimson & YouTube Red
+val YouTubeRed = Color(0xFFFF0000)
 val CrimsonPrimary = Color(0xFFFF1F44)
 val CrimsonContainer = Color(0xFF4B101E)
 val OnCrimsonContainer = Color(0xFFFFD9DF)

@@ -1,7 +1,5 @@
 package com.example.media
 
-import com.example.data.AppThemeMode
-
 data class MediaPlaybackState(
   val title: String = "YouTube Premium",
   val artist: String = "YouTube Premium",
@@ -19,8 +17,6 @@ data class MediaPlaybackState(
   val isFullscreen: Boolean = false,
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
-  val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-  val darkMode: Boolean = true,
   val botCheckNoticeVisible: Boolean = false,
 ) {
   companion object {

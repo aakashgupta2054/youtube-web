@@ -24,10 +24,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,12 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserSessionManager
 import com.example.ui.components.AdaptiveControlRail
 import com.example.ui.components.BotCheckNoticeBanner
-import com.example.ui.components.BrowserOptionsSheetContent
 import com.example.ui.components.JsBridgeDialog
 import com.example.ui.components.NotificationPermissionBanner
 import com.example.ui.components.TopBrowserBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
   browserManager: BrowserSessionManager,
@@ -66,7 +61,7 @@ fun BrowserScreen(
   val fullscreenView by browserManager.customFullscreenView.collectAsStateWithLifecycle()
   val jsDialog by browserManager.jsDialog.collectAsStateWithLifecycle()
 
-  var showOptionsSheet by remember { mutableStateOf(false) }
+  var showInfoPopup by remember { mutableStateOf(false) }
 
   var hasNotificationPermission by remember {
     mutableStateOf(
@@ -116,7 +111,7 @@ fun BrowserScreen(
   BackHandler(enabled = true) {
     when {
       fullscreenView != null -> browserManager.exitFullscreen()
-      showOptionsSheet -> showOptionsSheet = false
+      showInfoPopup -> showInfoPopup = false
       state.canGoBack -> browserManager.goBack()
       state.isPlaying -> activity?.moveTaskToBack(true)
       else -> activity?.finish()
@@ -140,9 +135,11 @@ fun BrowserScreen(
         AdaptiveControlRail(
           state = state,
           isExpandedTablet = isExpandedTablet,
+          showInfoPopup = showInfoPopup,
           onHomeClick = { browserManager.goHome() },
           onYouTubeMusicClick = { browserManager.openYouTubeMusic() },
-          onOpenOptions = { showOptionsSheet = true },
+          onOpenInfo = { showInfoPopup = !showInfoPopup },
+          onDismissInfo = { showInfoPopup = false },
         )
 
         Column(
@@ -185,7 +182,7 @@ fun BrowserScreen(
               Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(if (state.darkMode) Color.Black else Color.White),
+                .background(Color.Black),
           ) {
             WebViewHost(
               browserManager = browserManager,
@@ -201,9 +198,11 @@ fun BrowserScreen(
         TopBrowserBar(
           state = state,
           isUltraCompact = isUltraCompact,
+          showInfoPopup = showInfoPopup,
           onHomeClick = { browserManager.goHome() },
           onYouTubeMusicClick = { browserManager.openYouTubeMusic() },
-          onOpenOptions = { showOptionsSheet = true },
+          onOpenInfo = { showInfoPopup = !showInfoPopup },
+          onDismissInfo = { showInfoPopup = false },
         )
 
         AnimatedVisibility(
@@ -239,7 +238,7 @@ fun BrowserScreen(
                   WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
                 ),
               )
-              .background(if (state.darkMode) Color.Black else Color.White),
+              .background(Color.Black),
         ) {
           WebViewHost(
             browserManager = browserManager,
@@ -272,23 +271,6 @@ fun BrowserScreen(
             }
           },
           modifier = Modifier.fillMaxSize(),
-        )
-      }
-    }
-
-    // Responsive Settings Modal Sheet
-    if (showOptionsSheet) {
-      val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-      ModalBottomSheet(
-        onDismissRequest = { showOptionsSheet = false },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-      ) {
-        BrowserOptionsSheetContent(
-          state = state,
-          onSelectThemeMode = { browserManager.setThemeMode(it) },
-          onToggleAdBlock = { browserManager.setAdBlockEnabled(it) },
         )
       }
     }
