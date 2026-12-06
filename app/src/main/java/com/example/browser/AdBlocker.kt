@@ -13,6 +13,7 @@ object AdBlocker {
       "googlesyndication.com",
       "googleadservices.com",
       "adservice.google.com",
+      "imasdk.googleapis.com",
       "2mdn.net",
       "ads.youtube.com",
       "adnxs.com",
@@ -71,19 +72,22 @@ object AdBlocker {
       }
     }
 
-    if (host.endsWith("googlevideo.com") && path.contains("/videoplayback")) {
-      if (
-        fullUrl.contains("&oad=") ||
-          fullUrl.contains("?oad=") ||
-          fullUrl.contains("&adformat=") ||
-          fullUrl.contains("?adformat=") ||
-          fullUrl.contains("&ad_type=")
-      ) {
-        return true
-      }
-    }
-
     return false
+  }
+
+  fun responseForBlocked(request: WebResourceRequest): WebResourceResponse {
+    val path = request.url?.path?.lowercase() ?: ""
+    if (path.contains("/youtubei/v1/player/ad_break") || path.contains("/get_midroll_")) {
+      return WebResourceResponse(
+        "application/json",
+        "utf-8",
+        200,
+        "OK",
+        mapOf("Access-Control-Allow-Origin" to "*"),
+        ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8)),
+      )
+    }
+    return emptyResponse()
   }
 
   fun emptyResponse(): WebResourceResponse {

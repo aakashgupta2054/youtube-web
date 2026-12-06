@@ -25,6 +25,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -90,6 +92,26 @@ class BrowserSessionManager private constructor(context: Context) {
         uiModeManager?.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
       } catch (_: Exception) {}
     }
+    try {
+      if (
+        WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+          WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+      ) {
+        ServiceWorkerControllerCompat.getInstance()
+          .setServiceWorkerClient(
+            object : ServiceWorkerClientCompat() {
+              override fun shouldInterceptRequest(
+                request: WebResourceRequest,
+              ): WebResourceResponse? {
+                if (_state.value.adBlockEnabled && AdBlocker.shouldBlock(request)) {
+                  return AdBlocker.responseForBlocked(request)
+                }
+                return null
+              }
+            },
+          )
+      }
+    } catch (_: Exception) {}
     scope.launch {
       preferences.settingsFlow.collect { settings ->
         _state.update {
@@ -165,7 +187,7 @@ class BrowserSessionManager private constructor(context: Context) {
           request: WebResourceRequest,
         ): WebResourceResponse? {
           if (_state.value.adBlockEnabled && AdBlocker.shouldBlock(request)) {
-            return AdBlocker.emptyResponse()
+            return AdBlocker.responseForBlocked(request)
           }
           return super.shouldInterceptRequest(view, request)
         }
