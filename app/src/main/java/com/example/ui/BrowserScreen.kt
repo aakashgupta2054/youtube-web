@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -305,6 +306,13 @@ fun BrowserScreen(
           },
           modifier = Modifier.fillMaxSize(),
         )
+        AdBlockStatusPill(
+          message = state.adBlockStatusMessage,
+          modifier =
+            Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 14.dp, start = 16.dp, end = 16.dp),
+        )
       }
     }
 
@@ -355,7 +363,7 @@ private fun AdBlockStatusPill(
     visible = !message.isNullOrBlank(),
     enter = fadeIn(),
     exit = fadeOut(),
-    modifier = modifier,
+    modifier = modifier.zIndex(10f),
   ) {
     Surface(
       shape = RoundedCornerShape(999.dp),
