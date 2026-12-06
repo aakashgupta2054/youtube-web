@@ -194,10 +194,33 @@ object YouTubeBridgeScript {
         return obj;
       }
 
+      function stripPlayerAdFieldsFast(obj) {
+        if (!obj || typeof obj !== 'object') return obj;
+        try {
+          if (Array.isArray(obj)) {
+            for (var i = 0; i < obj.length; i++) {
+              stripPlayerAdFieldsFast(obj[i]);
+            }
+            return obj;
+          }
+          if (obj.adPlacements) obj.adPlacements = [];
+          if (obj.playerAds) obj.playerAds = [];
+          if (obj.adSlots) obj.adSlots = [];
+          if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
+          if (obj.adBreakParams) delete obj.adBreakParams;
+          if (obj.playerLegacyDesktopWatchAdsRenderer) delete obj.playerLegacyDesktopWatchAdsRenderer;
+          if (obj.playerResponse && typeof obj.playerResponse === 'object') {
+            stripPlayerAdFieldsFast(obj.playerResponse);
+          }
+        } catch (e) {}
+        return obj;
+      }
+
       function isYouTubeAdApiUrl(urlStr) {
         if (!urlStr) return false;
         return urlStr.indexOf('/youtubei/v1/player') !== -1 ||
-          urlStr.indexOf('/youtubei/v1/next') !== -1;
+          urlStr.indexOf('/youtubei/v1/next') !== -1 ||
+          urlStr.indexOf('/youtubei/v1/get_watch') !== -1;
       }
 
       function checkPlayabilityForBotWall(obj) {
@@ -257,14 +280,22 @@ object YouTubeBridgeScript {
             urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
           } catch (e) {}
           var isYtApi = isYouTubeAdApiUrl(urlStr);
+          var isGetWatch = urlStr.indexOf('/youtubei/v1/get_watch') !== -1;
           return origFetch.apply(this, arguments).then(function(response) {
             if (!isYtApi) return response;
+            var ct = '';
+            try { ct = (response.headers.get('content-type') || '').toLowerCase(); } catch (e) {}
+            if (ct.indexOf('application/json') === -1) return response;
             return response.clone().text().then(function(bodyText) {
               try {
                 var parsed = JSON.parse(bodyText);
                 checkPlayabilityForBotWall(parsed);
                 if (window.__tubeWaveAdBlockEnabled) {
-                  stripYouTubeAds(parsed, 0);
+                  if (isGetWatch) {
+                    stripPlayerAdFieldsFast(parsed);
+                  } else {
+                    stripYouTubeAds(parsed, 0);
+                  }
                 }
                 var headers = new Headers(response.headers);
                 headers.delete('content-length');
@@ -290,6 +321,7 @@ object YouTubeBridgeScript {
           this.__tubeWaveUrl = typeof url === 'string' ? url : '';
           if (!this.__tubeWaveHooked && isYouTubeAdApiUrl(this.__tubeWaveUrl)) {
             this.__tubeWaveHooked = true;
+            var isGetWatchXhr = this.__tubeWaveUrl.indexOf('/youtubei/v1/get_watch') !== -1;
             var xhr = this;
             xhr.addEventListener('readystatechange', function() {
               if (xhr.readyState === 4 && xhr.status === 200) {
@@ -301,7 +333,11 @@ object YouTubeBridgeScript {
                   var parsed = JSON.parse(xhr.responseText);
                   checkPlayabilityForBotWall(parsed);
                   if (window.__tubeWaveAdBlockEnabled) {
-                    stripYouTubeAds(parsed, 0);
+                    if (isGetWatchXhr) {
+                      stripPlayerAdFieldsFast(parsed);
+                    } else {
+                      stripYouTubeAds(parsed, 0);
+                    }
                     var cleaned = JSON.stringify(parsed);
                     Object.defineProperty(xhr, 'responseText', { configurable: true, get: function() { return cleaned; } });
                     Object.defineProperty(xhr, 'response', { configurable: true, get: function() { return cleaned; } });
@@ -407,47 +443,107 @@ object YouTubeBridgeScript {
         );
       }
 
+      function isPlayerActivelyPlaying(media) {
+        try {
+          var player = document.getElementById('movie_player');
+          if (player && typeof player.getPlayerState === 'function') {
+            var st = player.getPlayerState();
+            if (st === 1) return true;
+          }
+        } catch (e) {}
+        return !!(media && !media.paused && !media.ended && media.readyState >= 2);
+      }
+
       function resumePlaybackSafe(media) {
-        if (!media || !media.paused || media.ended) return;
         if (window.__tubeWaveNativePaused || window.__tubeWaveUserPaused || isAdCurrentlyPlaying()) return;
+        var activeMedia = media || findActiveMedia();
+        if (isPlayerActivelyPlaying(activeMedia)) return;
+
+        var clickedPlayBtn = false;
         try {
           var player = document.getElementById('movie_player');
           if (player && typeof player.playVideo === 'function') {
             player.playVideo();
           }
         } catch (e) {}
-        media.play().catch(function() {
-          if (!media.paused || media.readyState < 1 || isAdCurrentlyPlaying()) return;
-          var btns = document.querySelectorAll('.ytp-play-button, button[aria-label], .player-controls-middle button');
-          for (var i = 0; i < btns.length; i++) {
-            var label = (btns[i].getAttribute('aria-label') || btns[i].getAttribute('title') || '').trim().toLowerCase();
-            if (label === 'play' || label.indexOf('play ') === 0 || label.indexOf('play video') === 0) {
+
+        if (activeMedia && activeMedia.paused && !activeMedia.ended) {
+          activeMedia.play().catch(function() {
+            clickFallbackPlayButton();
+          });
+        } else {
+          clickFallbackPlayButton();
+        }
+
+        function clickFallbackPlayButton() {
+          if (clickedPlayBtn || isAdCurrentlyPlaying()) return;
+          if (window.__tubeWaveNativePaused || window.__tubeWaveUserPaused) return;
+          var cur = findActiveMedia();
+          if (isPlayerActivelyPlaying(cur)) return;
+          var selectors = [
+            '.ytp-large-play-button',
+            '.ytp-play-button',
+            '.player-controls-middle button[aria-label*="Play"]',
+            'button[aria-label="Play"]',
+            'button[aria-label*="Play video"]'
+          ];
+          for (var s = 0; s < selectors.length; s++) {
+            var btns = document.querySelectorAll(selectors[s]);
+            for (var i = 0; i < btns.length; i++) {
+              var b = btns[i];
+              if (b.offsetParent === null && s > 0) continue;
+              clickedPlayBtn = true;
               window.__tubeWaveSyntheticActionAt = Date.now();
-              try { btns[i].click(); } catch (e) {}
-              break;
+              try { b.click(); } catch (e) {}
+              return;
             }
           }
-        });
+        }
       }
 
       function ensurePlayingAfterAd() {
-        var delays = [0, 120, 350, 750, 1300, 2100, 3200];
+        var delays = [0, 120, 280, 520, 900, 1400, 2100, 3000, 4200];
         delays.forEach(function(delay) {
           setTimeout(function() {
             if (window.__tubeWaveNativePaused || window.__tubeWaveUserPaused || isAdCurrentlyPlaying()) return;
             var media = findActiveMedia();
-            if (media && media.paused && !media.ended) {
+            if (!isPlayerActivelyPlaying(media)) {
               resumePlaybackSafe(media);
             }
           }, delay);
         });
       }
 
+      function getVideoCenterFractions() {
+        var cx = 0.5;
+        var cy = 0.25;
+        try {
+          var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+          var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+          var target = document.getElementById('movie_player') ||
+            document.querySelector('.html5-video-player') ||
+            document.querySelector('video');
+          if (target && vw > 0 && vh > 0) {
+            var r = target.getBoundingClientRect();
+            if (r && r.width > 40 && r.height > 40) {
+              cx = Math.max(0.15, Math.min(0.85, (r.left + r.width / 2) / vw));
+              cy = Math.max(0.10, Math.min(0.90, (r.top + r.height / 2) / vh));
+              return { x: cx, y: cy };
+            }
+          }
+          if ((location.hostname || '').indexOf('music.youtube.com') !== -1) {
+            cy = 0.5;
+          }
+        } catch (e) {}
+        return { x: cx, y: cy };
+      }
+
       function notifyAdBlockStatus(msg) {
         if (!isTopFrame) return;
         try {
           if (window.AndroidMediaBridge && window.AndroidMediaBridge.onAdBlockStatus) {
-            window.AndroidMediaBridge.onAdBlockStatus(msg || '');
+            var center = getVideoCenterFractions();
+            window.AndroidMediaBridge.onAdBlockStatus(msg || '', center.x, center.y);
           }
         } catch (e) {}
       }
@@ -474,14 +570,20 @@ object YouTubeBridgeScript {
             }
             video.muted = true;
             if (
-              video.readyState >= 2 &&
+              video.readyState >= 1 &&
               isFinite(video.duration) &&
-              video.duration > 0.25 &&
-              video.currentTime < video.duration - 0.15 &&
-              now - window.__tubeWaveLastAdSeekAt >= 350
+              video.duration > 0.2 &&
+              video.currentTime < video.duration - 0.12 &&
+              now - window.__tubeWaveLastAdSeekAt >= 250
             ) {
               window.__tubeWaveLastAdSeekAt = now;
-              try { video.currentTime = Math.max(0, video.duration - 0.1); } catch (e) {}
+              try {
+                var p = document.getElementById('movie_player');
+                if (p && typeof p.seekTo === 'function') {
+                  p.seekTo(video.duration, true);
+                }
+              } catch (e) {}
+              try { video.currentTime = Math.max(0, video.duration - 0.05); } catch (e) {}
             }
           }
           var skipButtons = document.querySelectorAll('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-slot button, button[class*="skip"]');
@@ -513,10 +615,8 @@ object YouTubeBridgeScript {
             Date.now() - window.__tubeWaveAdEndedAt <= 5500 &&
             !window.__tubeWaveUserPaused &&
             !window.__tubeWaveNativePaused &&
-            video &&
-            video.paused &&
-            !video.ended &&
-            !isYouTubeFeedPreviewPage()
+            !isYouTubeFeedPreviewPage() &&
+            !isPlayerActivelyPlaying(video)
           ) {
             resumePlaybackSafe(video);
           }
@@ -653,10 +753,13 @@ object YouTubeBridgeScript {
         var events = ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'loadeddata', 'canplay', 'durationchange', 'emptied'];
         events.forEach(function(evt) {
           media.addEventListener(evt, function() {
+            if (evt === 'loadedmetadata' || evt === 'loadeddata' || evt === 'canplay' || evt === 'play' || evt === 'playing' || evt === 'durationchange') {
+              handleActiveAdsAndPrompts();
+            }
             var justFinishedAd = window.__tubeWaveWasAdPlaying || (Date.now() - window.__tubeWaveAdEndedAt <= 5500);
             if (evt === 'pause' && !media.ended && media.readyState >= 1) {
               var sincePlayerTap = Date.now() - window.__tubeWaveLastPlayerPauseTapAt;
-              if (!isAdCurrentlyPlaying() && !justFinishedAd && sincePlayerTap <= 900) {
+              if (!isAdCurrentlyPlaying() && Date.now() - window.__tubeWaveAdEndedAt > 600 && sincePlayerTap <= 900) {
                 window.__tubeWaveUserPaused = true;
               } else if (!window.__tubeWaveNativePaused && !window.__tubeWaveUserPaused) {
                 setTimeout(function() {

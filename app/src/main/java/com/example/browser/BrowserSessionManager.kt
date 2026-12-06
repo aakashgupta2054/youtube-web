@@ -670,23 +670,32 @@ class BrowserSessionManager private constructor(context: Context) {
     }
 
     @JavascriptInterface
-    fun onAdBlockStatus(message: String?) {
+    fun onAdBlockStatus(message: String?, centerX: Float, centerY: Float) {
       mainHandler.post {
         clearAdNoticeRunnable?.let { mainHandler.removeCallbacks(it) }
         clearAdNoticeRunnable = null
         val clean = message?.trim()?.takeIf { it.isNotEmpty() }
-        _state.update { it.copy(adBlockStatusMessage = clean) }
+        val safeX = if (centerX.isFinite()) centerX.coerceIn(0.1f, 0.9f) else 0.5f
+        val safeY = if (centerY.isFinite()) centerY.coerceIn(0.08f, 0.92f) else 0.25f
+        _state.update {
+          it.copy(
+            adBlockStatusMessage = clean,
+            adBlockCenterXFraction = safeX,
+            adBlockCenterYFraction = safeY,
+          )
+        }
         if (clean != null) {
           val isFinishedNotice =
             clean.contains("blocked", ignoreCase = true) && !clean.contains("blocking", ignoreCase = true)
-          val delayMs = if (isFinishedNotice) 1600L else 5500L
-          val runnable = Runnable {
-            _state.update { current ->
-              if (current.adBlockStatusMessage == clean) current.copy(adBlockStatusMessage = null) else current
+          if (isFinishedNotice) {
+            val runnable = Runnable {
+              _state.update { current ->
+                if (current.adBlockStatusMessage == clean) current.copy(adBlockStatusMessage = null) else current
+              }
             }
+            clearAdNoticeRunnable = runnable
+            mainHandler.postDelayed(runnable, 1600L)
           }
-          clearAdNoticeRunnable = runnable
-          mainHandler.postDelayed(runnable, delayMs)
         }
       }
     }

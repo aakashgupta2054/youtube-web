@@ -18,6 +18,8 @@ data class MediaPlaybackState(
   val keepScreenOn: Boolean = false,
   val adBlockEnabled: Boolean = true,
   val adBlockStatusMessage: String? = null,
+  val adBlockCenterXFraction: Float = 0.5f,
+  val adBlockCenterYFraction: Float = 0.25f,
   val botCheckNoticeVisible: Boolean = false,
 ) {
   companion object {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -49,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -211,10 +215,8 @@ fun BrowserScreen(
             )
             AdBlockStatusPill(
               message = state.adBlockStatusMessage,
-              modifier =
-                Modifier
-                  .align(Alignment.TopCenter)
-                  .padding(top = 10.dp, start = 12.dp, end = 12.dp),
+              centerXFraction = state.adBlockCenterXFraction,
+              centerYFraction = state.adBlockCenterYFraction,
             )
           }
         }
@@ -274,10 +276,8 @@ fun BrowserScreen(
           )
           AdBlockStatusPill(
             message = state.adBlockStatusMessage,
-            modifier =
-              Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 10.dp, start = 12.dp, end = 12.dp),
+            centerXFraction = state.adBlockCenterXFraction,
+            centerYFraction = state.adBlockCenterYFraction,
           )
         }
       }
@@ -308,10 +308,8 @@ fun BrowserScreen(
         )
         AdBlockStatusPill(
           message = state.adBlockStatusMessage,
-          modifier =
-            Modifier
-              .align(Alignment.TopCenter)
-              .padding(top = 14.dp, start = 16.dp, end = 16.dp),
+          centerXFraction = 0.5f,
+          centerYFraction = 0.5f,
         )
       }
     }
@@ -357,48 +355,66 @@ private fun WebViewHost(
 @Composable
 private fun AdBlockStatusPill(
   message: String?,
+  centerXFraction: Float,
+  centerYFraction: Float,
   modifier: Modifier = Modifier,
 ) {
   AnimatedVisibility(
     visible = !message.isNullOrBlank(),
     enter = fadeIn(),
     exit = fadeOut(),
-    modifier = modifier.zIndex(10f),
+    modifier = modifier.fillMaxSize().zIndex(10f),
   ) {
-    Surface(
-      shape = RoundedCornerShape(999.dp),
-      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-      tonalElevation = 6.dp,
-      shadowElevation = 6.dp,
-      modifier =
-        Modifier
-          .border(
-            width = 0.75.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-            shape = RoundedCornerShape(999.dp),
-          )
-          .testTag("ad_block_status_pill"),
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      var pillSize by remember { mutableStateOf(IntSize.Zero) }
+      val maxW = constraints.maxWidth
+      val maxH = constraints.maxHeight
+      val x =
+        ((maxW * centerXFraction.coerceIn(0.1f, 0.9f)) - pillSize.width / 2f)
+          .toInt()
+          .coerceIn(0, (maxW - pillSize.width).coerceAtLeast(0))
+      val y =
+        ((maxH * centerYFraction.coerceIn(0.08f, 0.92f)) - pillSize.height / 2f)
+          .toInt()
+          .coerceIn(0, (maxH - pillSize.height).coerceAtLeast(0))
+
+      Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        modifier =
+          Modifier
+            .offset { IntOffset(x, y) }
+            .onSizeChanged { pillSize = it }
+            .border(
+              width = 0.75.dp,
+              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+              shape = RoundedCornerShape(999.dp),
+            )
+            .testTag("ad_block_status_pill"),
       ) {
-        Icon(
-          imageVector = Icons.Rounded.Shield,
-          contentDescription = null,
-          tint = CrimsonPrimary,
-          modifier = Modifier.size(15.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = message.orEmpty(),
-          style = MaterialTheme.typography.labelMedium,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Shield,
+            contentDescription = null,
+            tint = CrimsonPrimary,
+            modifier = Modifier.size(15.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = message.orEmpty(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
     }
   }
